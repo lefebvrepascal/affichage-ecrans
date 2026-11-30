@@ -98,13 +98,30 @@
     return `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&loop=1&playlist=${id}&controls=0&modestbranding=1&rel=0`;
   }
 
+  /* ---------- Heure de l'établissement ----------
+   * Le serveur envoie son heure et le décalage du fuseau de l'établissement : la programmation et
+   * l'horloge restent justes même si l'horloge de la TV est fausse. */
+  let clockSkew = 0, clockTz = null;
+  function schoolTime() {
+    if (clockTz === null) {   // pas encore d'heure du serveur : heure locale de l'appareil
+      const d = new Date();
+      return { y: d.getFullYear(), mo: d.getMonth() + 1, d: d.getDate(), dow: d.getDay(), h: d.getHours(), mi: d.getMinutes() };
+    }
+    const d = new Date(Date.now() + clockSkew + clockTz * 60000);
+    return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate(), dow: d.getUTCDay(), h: d.getUTCHours(), mi: d.getUTCMinutes() };
+  }
+  const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+  const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  const hhmmNow = t => pad(t.h) + ':' + pad(t.mi);
+  const dateLong = t => { const j = JOURS[t.dow]; return j.charAt(0).toUpperCase() + j.slice(1) + ' ' + (t.d === 1 ? '1er' : t.d) + ' ' + MOIS[t.mo - 1] + ' ' + t.y; };
+
   /* ---------- Horloge (surcouche) ---------- */
   setInterval(() => {
-    const d = new Date();
-    $('clock').textContent = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    const t = schoolTime();
+    $('clock').textContent = hhmmNow(t);
     document.querySelectorAll('[data-live-clock]').forEach(el => {
-      el.querySelector('.t').textContent = pad(d.getHours()) + ':' + pad(d.getMinutes());
-      el.querySelector('.d').textContent = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      el.querySelector('.t').textContent = hhmmNow(t);
+      el.querySelector('.d').textContent = dateLong(t);
     });
   }, 1000);
 
@@ -173,9 +190,9 @@
     if (c.type === 'clock') {
       const d = document.createElement('div');
       d.className = 'clk'; d.setAttribute('data-live-clock', '');
-      const now = new Date();
-      d.innerHTML = `<div class="t">${pad(now.getHours())}:${pad(now.getMinutes())}</div>
-        <div class="d">${now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>
+      const now = schoolTime();
+      d.innerHTML = `<div class="t">${hhmmNow(now)}</div>
+        <div class="d">${dateLong(now)}</div>
         <div class="s">${esc((config && config.settings && config.settings.schoolName) || '')}</div>`;
       return d;
     }
@@ -343,10 +360,22 @@
     showItem(items[idx]);
   }
 
+  // Priorité : 1) programmation datée du calendrier, 2) créneau hebdomadaire de l'écran, 3) playlist par défaut
   function activePlaylistId(cfg) {
-    const now = new Date();
-    const day = now.getDay() === 0 ? 7 : now.getDay();
-    const hm = pad(now.getHours()) + ':' + pad(now.getMinutes());
+    const t = schoolTime();
+    const day = t.dow === 0 ? 7 : t.dow;
+    const hm = hhmmNow(t);
+    const today = t.y + '-' + pad(t.mo) + '-' + pad(t.d);
+    const inWindow = (s, e) => { s = s || '00:00'; e = e || '24:00'; return s <= e ? (hm >= s && hm < e) : (hm >= s || hm < e); };
+    const spanDays = ev => (Date.UTC(+ev.to.slice(0, 4), +ev.to.slice(5, 7) - 1, +ev.to.slice(8)) - Date.UTC(+ev.from.slice(0, 4), +ev.from.slice(5, 7) - 1, +ev.from.slice(8))) / 864e5;
+    const spanMin = ev => { const a = +ev.start.slice(0, 2) * 60 + +ev.start.slice(3), b = +ev.end.slice(0, 2) * 60 + +ev.end.slice(3); return b > a ? b - a : 1440 - a + b; };
+    const evs = (cfg.events || []).filter(ev => cfg.playlists[ev.playlistId] && today >= ev.from && today <= ev.to &&
+      (!ev.days || !ev.days.length || ev.days.indexOf(day) !== -1) && inWindow(ev.start, ev.end));
+    if (evs.length) {
+      // en cas de chevauchement, la programmation la plus courte (la plus précise) l'emporte
+      evs.sort((a, b) => spanDays(a) - spanDays(b) || spanMin(a) - spanMin(b) || (b.createdAt || 0) - (a.createdAt || 0));
+      return evs[0].playlistId;
+    }
     for (const r of (cfg.screen.schedules || [])) {
       if (!cfg.playlists[r.playlistId] || !(r.days || []).includes(day)) continue;
       const inside = r.start <= r.end ? (hm >= r.start && hm < r.end) : (hm >= r.start || hm < r.end);
@@ -390,6 +419,7 @@
     const wasLive = liveOn();
     config = cfg;
     if (cfg.live && cfg.live.now) liveOffset = cfg.live.now - Date.now();
+    if (cfg.clock && cfg.clock.now) { clockSkew = cfg.clock.now - Date.now(); clockTz = Number(cfg.clock.tz) || 0; }
     $('pair').style.display = 'none';
     if ((cfg.screen.orientation || 0) !== orientation || (cfg.screen.margin || 0) !== margin) {
       orientation = cfg.screen.orientation || 0; margin = cfg.screen.margin || 0; layout();
@@ -433,7 +463,7 @@
   try {
     lastCfgStr = store.get('sc_config') || '';
     const cached = JSON.parse(lastCfgStr || 'null');
-    if (cached && cached.type === 'config') { delete cached.live; applyConfig(cached); }   // reprise immédiate, même hors ligne
+    if (cached && cached.type === 'config') { delete cached.live; delete cached.clock; applyConfig(cached); }   // reprise immédiate, même hors ligne
   } catch (e) {}
 
   let paired = !!config, lastHello = 0;

@@ -66,6 +66,7 @@ async function getDb(): Promise<Json> {
     await s.setJSON("db", defaultDb(), { onlyIfNew: true });
     db = (await s.get("db", { type: "json" })) as Json;
   }
+  if (!Array.isArray(db.events)) db.events = [];
   return db;
 }
 
@@ -129,8 +130,29 @@ function resolvePlaylist(db: Json, id: string) {
   return { id: pl.id, name: pl.name, items };
 }
 
+/* ---------- heure de l'établissement (les TV ont souvent une horloge fausse) ---------- */
+const TZ_DEFAULT = "Europe/Paris";
+function tzOffsetMin(tz: string, t = Date.now()) {
+  try {
+    const parts: Json = {};
+    for (const p of new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit",
+      day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(t))) parts[p.type] = p.value;
+    const asUTC = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour % 24, +parts.minute, +parts.second);
+    return Math.round((asUTC - Math.floor(t / 1000) * 1000) / 60000);
+  } catch { return 0; }
+}
+function schoolToday(db: Json) {
+  const d = new Date(Date.now() + tzOffsetMin(db.settings?.timezone || TZ_DEFAULT) * 60000);
+  return d.toISOString().slice(0, 10);
+}
+const eventTargets = (ev: Json, screenId: string) => ev.screens === "all" || (Array.isArray(ev.screens) && ev.screens.includes(screenId));
+
 function configFor(db: Json, scr: Json) {
-  const ids = new Set([scr.playlistId, ...(scr.schedules || []).map((r: Json) => r.playlistId)].filter(Boolean));
+  const today = schoolToday(db);
+  // programmations datées encore à venir ou en cours pour cet écran
+  const events = (db.events || []).filter((ev: Json) => ev.to >= today && eventTargets(ev, scr.id))
+    .map((ev: Json) => ({ id: ev.id, playlistId: ev.playlistId, from: ev.from, to: ev.to, days: ev.days || [], start: ev.start, end: ev.end, createdAt: ev.createdAt }));
+  const ids = new Set([scr.playlistId, ...(scr.schedules || []).map((r: Json) => r.playlistId), ...events.map((e: Json) => e.playlistId)].filter(Boolean));
   const playlists: Json = {};
   for (const id of ids) { const r = resolvePlaylist(db, id as string); if (r) playlists[id as string] = r; }
   return {
@@ -139,7 +161,8 @@ function configFor(db: Json, scr: Json) {
       id: scr.id, name: scr.name, playlistId: scr.playlistId, schedules: scr.schedules || [],
       orientation: scr.orientation || 0, margin: scr.margin || 0, fill: scr.fill || "auto", ticker: scr.ticker || "", showClock: scr.showClock !== false, cmd: scr.cmd || null,
     },
-    playlists, settings: db.settings, alert: db.alert,
+    playlists, settings: db.settings, alert: db.alert, events,
+    clock: { now: Date.now(), tz: tzOffsetMin(db.settings?.timezone || TZ_DEFAULT) },
     // mosaïque ouverte dans la console : les écrans signalent ce qu'ils diffusent
     ...(db.live && db.live.until > Date.now() ? { live: { until: db.live.until, now: Date.now() } } : {}),
   };
@@ -316,7 +339,7 @@ export default async (req: Request, context: Context) => {
         if (hb && now - hb.at < PENDING_FRESH_MS) pending.push({ code: b.key.slice(5), since: p.since, ua: p.ua, res: p.res });
       }));
       const users = await getUsers();
-      return json({ settings: db.settings, contents: db.contents, playlists: db.playlists, alert: db.alert, screens, pending,
+      return json({ settings: db.settings, contents: db.contents, playlists: db.playlists, alert: db.alert, screens, pending, events: db.events,
         me: publicUser(me), users: users.map(publicUser) });
     }
 
@@ -403,6 +426,7 @@ export default async (req: Request, context: Context) => {
       }
       if (M === "DELETE") {
         db.screens = db.screens.filter((x: Json) => x.id !== scr.id);
+        for (const ev of db.events) if (Array.isArray(ev.screens)) ev.screens = ev.screens.filter((id: string) => id !== scr.id);
         await saveDb(db);
         return json({ ok: true });
       }
@@ -520,6 +544,53 @@ export default async (req: Request, context: Context) => {
           if (x.playlistId === p.id) x.playlistId = null;
           x.schedules = (x.schedules || []).filter((r: Json) => r.playlistId !== p.id);
         }
+        db.events = db.events.filter((ev: Json) => ev.playlistId !== p.id);
+        await saveDb(db);
+        return json({ ok: true });
+      }
+    }
+
+    /* ---- calendrier : programmations datées ---- */
+    if (r0 === "events") {
+      const db = await getDb();
+      const isDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+      const clean = (b: Json, ev: Json) => {
+        if ("name" in b) ev.name = str(b.name, 80).trim();
+        if ("playlistId" in b) {
+          if (!db.playlists.some((p: Json) => p.id === b.playlistId)) throw new Error("Choisissez une playlist");
+          ev.playlistId = b.playlistId;
+        }
+        if ("screens" in b) ev.screens = b.screens === "all" ? "all"
+          : (Array.isArray(b.screens) ? b.screens.filter((id: string) => db.screens.some((x: Json) => x.id === id)) : []);
+        if ("from" in b) { if (!isDate(b.from)) throw new Error("Date de début invalide"); ev.from = b.from; }
+        if ("to" in b) { if (!isDate(b.to)) throw new Error("Date de fin invalide"); ev.to = b.to; }
+        if ("days" in b) ev.days = (Array.isArray(b.days) ? b.days : []).map(Number).filter((d: number) => d >= 1 && d <= 7);
+        if ("start" in b) ev.start = hhmm(b.start, "00:00");
+        if ("end" in b) ev.end = b.end === "24:00" ? "24:00" : hhmm(b.end, "24:00");
+        if (ev.to < ev.from) throw new Error("La date de fin est avant la date de début");
+        if (ev.screens !== "all" && !ev.screens.length) throw new Error("Choisissez au moins un écran");
+        if (ev.start === ev.end) throw new Error("L'heure de fin doit être différente de l'heure de début");
+        if (!ev.name) ev.name = (db.playlists.find((p: Json) => p.id === ev.playlistId) || {}).name || "Programmation";
+      };
+      if (!r1 && M === "POST") {
+        const ev: Json = { id: uid(), screens: "all", days: [], start: "00:00", end: "24:00", createdAt: Date.now(), createdBy: me.login };
+        try { clean(await body(), ev); } catch (e: any) { return err(e.message); }
+        if (!ev.playlistId || !ev.from || !ev.to) return err("Playlist et dates obligatoires");
+        db.events.push(ev);
+        await saveDb(db);
+        return json(ev);
+      }
+      const ev = db.events.find((x: Json) => x.id === r1);
+      if (!ev) return err("Programmation introuvable", 404);
+      if (M === "PUT") {
+        const copy = { ...ev };
+        try { clean(await body(), copy); } catch (e: any) { return err(e.message); }
+        Object.assign(ev, copy);
+        await saveDb(db);
+        return json(ev);
+      }
+      if (M === "DELETE") {
+        db.events = db.events.filter((x: Json) => x.id !== ev.id);
         await saveDb(db);
         return json({ ok: true });
       }

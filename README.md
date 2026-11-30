@@ -79,7 +79,7 @@ Sans le bouton : *Project configuration › Environment variables* › ajouter `
 
 - **Écrans** : appairage par code, état en ligne, orientation paysage/portrait, marge anti-bords coupés, heure, bandeau défilant, commandes à distance (identifier, recharger), erreurs d'affichage signalées dans la console.
 - **Contenus** : images, vidéos, annonces texte, pages web (`https://`), YouTube, horloge, **diaporamas PDF** (PowerPoint ou Keynote exportés en PDF : une page = une diapositive).
-- **Playlists** et **programmation horaire** par écran.
+- **Playlists**, créneaux hebdomadaires par écran et **calendrier** : programmation à l'avance d'une playlist sur des dates et des heures précises (portes ouvertes, examens…), avec vue semaine de ce que diffuse chaque écran. Les écrans suivent l'heure de l'établissement, même si leur horloge est fausse.
 - **Alerte générale** en plein écran sur tous les écrans (modèles Évacuation, Confinement, Information). Elle complète les signaux réglementaires et ne les remplace pas.
 - **Comptes administrateurs** nominatifs, mot de passe provisoire à changer à la première connexion.
 
