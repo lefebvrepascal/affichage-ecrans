@@ -7,6 +7,7 @@
  *   hb/<deviceId>      → dernier signe de vie d'un écran
  *   pend/<code>        → écran en attente d'appairage
  *   dev/<deviceId>     → code d'appairage attribué à un appareil
+ *   regiekey           → clé de la Régie JT (diffusion du journal télévisé sur les écrans)
  *   meta/<mediaId>     → description d'un média (type, taille, nb de morceaux)
  *   m/<mediaId>/<n>    → morceaux de 3 Mo du fichier média
  */
@@ -163,10 +164,33 @@ function configFor(db: Json, scr: Json) {
     },
     playlists, settings: db.settings, alert: db.alert, events,
     clock: { now: Date.now(), tz: tzOffsetMin(db.settings?.timezone || TZ_DEFAULT) },
+    // diffusion en cours depuis la Régie JT (prend le pas sur la playlist, pas sur l'alerte)
+    ...(directFor(db, scr.id) ? { direct: directFor(db, scr.id) } : {}),
     // mosaïque ouverte dans la console : les écrans signalent ce qu'ils diffusent
     ...(db.live && db.live.until > Date.now() ? { live: { until: db.live.until, now: Date.now() } } : {}),
   };
 }
+
+/* ---------- diffusion depuis la Régie JT ----------
+ * db.direct = { url, title, screens: [] (vide = tous), at, until }
+ * La régie renouvelle la diffusion chaque minute : si elle est fermée sans arrêter,
+ * les écrans reviennent seuls à leur playlist au bout de quelques minutes. */
+const DIRECT_TTL = 4 * 60e3;
+function directFor(db: Json, screenId: string) {
+  const d = db.direct;
+  if (!d || !(d.until > Date.now())) return null;
+  if (Array.isArray(d.screens) && d.screens.length && !d.screens.includes(screenId)) return null;
+  return { url: d.url, title: d.title || "", until: d.until };
+}
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, X-Regie-Key", "Access-Control-Max-Age": "86400" };
+async function regieKey(create = false): Promise<string> {
+  const s = store();
+  let k = (await s.get("regiekey")) as string | null;
+  if (!k && create) { k = randomBytes(12).toString("hex"); await s.set("regiekey", k); }
+  return k || "";
+}
+const sameKey = (a: string, b: string) => !!a && !!b && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 /* ---------- contenus ---------- */
 function applyContentFields(c: Json, b: Json) {
@@ -311,6 +335,45 @@ export default async (req: Request, context: Context) => {
       return json({ token: await tokenFor(u), mustChange: !!u.mustChange, user: publicUser(u) });
     }
 
+    /* ---------------- Régie JT (clé de régie, appel depuis un autre site) ---------------- */
+    if (r0 === "regie") {
+      const cj = (d: unknown, st = 200) => json(d, st, CORS);
+      if (M === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+      const key = req.headers.get("x-regie-key") || "";
+      if (!sameKey(key.trim(), await regieKey())) {
+        await new Promise(r => setTimeout(r, 600));
+        return cj({ error: "Clé de régie incorrecte : copiez-la depuis la console Affichage › Réglages & aide › Régie JT." }, 401);
+      }
+      const db = await getDb();
+      if (r1 === "screens" && M === "GET") {
+        const now = Date.now(), s = store();
+        const screens = await Promise.all(db.screens.map(async (x: Json) => {
+          const hb = (await s.get(`hb/${x.id}`, { type: "json" })) as Json | null;
+          return { id: x.id, name: x.name, location: x.location || "", online: !!hb && now - hb.at < ONLINE_MS };
+        }));
+        return cj({ school: db.settings.schoolName || "", screens, direct: db.direct && db.direct.until > now ? db.direct : null });
+      }
+      if (r1 === "direct" && M === "POST") {
+        const b = await body();
+        const u = str(b.url, 2000).trim();
+        if (!/^https:\/\/[^\s]+$/i.test(u)) return cj({ error: "Adresse de diffusion invalide (https:// attendu)" }, 400);
+        const ids = Array.isArray(b.screens) ? b.screens.filter((x: unknown) => typeof x === "string" && db.screens.some((y: Json) => y.id === x)) : [];
+        const now = Date.now(), d = db.direct;
+        const same = d && d.until > now && d.url === u && JSON.stringify(d.screens || []) === JSON.stringify(ids);
+        // on ne réécrit la configuration des écrans que si nécessaire (nouvelle diffusion ou échéance proche)
+        if (!same || d.until < now + DIRECT_TTL / 2) {
+          db.direct = { url: u, title: str(b.title, 120).trim(), screens: ids, at: same ? d.at : now, until: now + DIRECT_TTL };
+          await saveDb(db);
+        }
+        return cj({ ok: true, direct: db.direct, count: ids.length || db.screens.length });
+      }
+      if (r1 === "direct" && M === "DELETE") {
+        if (db.direct) { db.direct = null; await saveDb(db); }
+        return cj({ ok: true });
+      }
+      return cj({ error: "Route inconnue" }, 404);
+    }
+
     /* ---------------- Console (authentifiée) ---------------- */
     const me = await currentUser(req, url);
     if (!me) return err("Non autorisé", 401);
@@ -340,6 +403,7 @@ export default async (req: Request, context: Context) => {
       }));
       const users = await getUsers();
       return json({ settings: db.settings, contents: db.contents, playlists: db.playlists, alert: db.alert, screens, pending, events: db.events,
+        direct: db.direct && db.direct.until > now ? db.direct : null,
         me: publicUser(me), users: users.map(publicUser) });
     }
 
@@ -616,6 +680,17 @@ export default async (req: Request, context: Context) => {
         return json(db.alert);
       }
       if (M === "DELETE") { db.alert = null; await saveDb(db); return json({ ok: true }); }
+    }
+
+    /* ---- Régie JT : clé et arrêt de la diffusion depuis la console ---- */
+    if (r0 === "regie-key") {
+      if (M === "GET") return json({ key: await regieKey(true) });
+      if (M === "POST") { const k = randomBytes(12).toString("hex"); await s.set("regiekey", k); return json({ key: k }); }
+    }
+    if (r0 === "direct" && M === "DELETE") {
+      const db = await getDb();
+      if (db.direct) { db.direct = null; await saveDb(db); }
+      return json({ ok: true });
     }
 
     /* ---- mot de passe du compte connecté ---- */

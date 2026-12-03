@@ -107,6 +107,7 @@
   /* Alerte */
   .alertOn{background:#b00020;color:#fff;border-radius:var(--r);padding:18px 20px;display:flex;gap:16px;align-items:center;margin-bottom:18px;flex-wrap:wrap}
   .alertOn.info{background:#e76f00}
+  .alertOn.jt{background:#1b4f9c}
   .alertOn .t{flex:1;min-width:240px}
   .alertOn h3{margin:0 0 4px}
   .presets{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
@@ -403,6 +404,8 @@
         renderPending();
         if (old.screens.length !== S.screens.length) render();
       }
+      // la Régie JT vient de prendre ou de rendre l'antenne : bandeau à jour (sauf pendant une saisie)
+      if (!!old.direct !== !!S.direct && !document.activeElement.closest('input,textarea,select,.ov')) render();
       updateNav();
     } catch (e) {}
   }, 20000);
@@ -429,6 +432,11 @@
     else if (tab === 'calendar') m.innerHTML = viewCalendar();
     else if (tab === 'alert') m.innerHTML = viewAlert();
     else m.innerHTML = viewSettings();
+    if (S.direct) m.insertAdjacentHTML('afterbegin', `<div class="alertOn jt"><div class="t"><h3>● Journal télévisé en direct sur ${S.direct.screens && S.direct.screens.length ? S.direct.screens.length + ' écran' + (S.direct.screens.length > 1 ? 's' : '') : 'tous les écrans'}</h3>
+      <div>${esc(S.direct.title || 'Diffusion lancée depuis la Régie JT')} · depuis ${ago(S.direct.at)}. Les playlists reprennent quand la régie arrête la diffusion.</div></div>
+      <button class="btn big" id="dirStop" style="color:var(--ink)">Arrêter la diffusion</button></div>`);
+    const ds = $('#dirStop');
+    if (ds) ds.onclick = () => run(async () => { await api('DELETE', '/api/direct'); await refresh(); }, 'Diffusion arrêtée : les écrans reprennent leur playlist');
     bind();
   }
 
@@ -1174,6 +1182,17 @@
         <p class="muted" style="font-size:13px;margin-bottom:0">La personne devra choisir son propre mot de passe à sa première connexion.</p>
       </div>
       <div class="panel">
+        <h3>Régie JT (journal télévisé du collège)</h3>
+        <p style="margin-top:0">La Régie JT peut diffuser le journal en direct sur les écrans, à la place des playlists. Dans la régie, onglet <strong>Caméra › Diffusion sur les écrans</strong>, collez l'adresse de cette console et la clé ci-dessous.</p>
+        <div class="row">
+          <label class="f grow">Adresse de l'affichage<input type="text" readonly value="${o}"></label>
+          <label class="f grow">Clé de la régie<input type="text" id="rkKey" readonly placeholder="cliquez sur « Afficher la clé »" style="font-family:monospace"></label>
+          <button class="btn pri" id="rkShow" style="align-self:flex-end">Afficher la clé</button>
+          <button class="btn" id="rkNew" style="align-self:flex-end">Nouvelle clé</button>
+        </div>
+        <p class="muted" style="font-size:13px;margin-bottom:0">Gardez cette clé pour vous : elle permet de prendre l'antenne sur les écrans. « Nouvelle clé » désactive l'ancienne. Une alerte reste toujours prioritaire sur le JT.</p>
+      </div>
+      <div class="panel">
         <h3>Plein écran permanent</h3>
         <p style="margin-top:0">Une page web ne peut pas se mettre en plein écran toute seule au démarrage : c'est le navigateur qu'il faut lancer en <strong>mode kiosque</strong>.
         Il s'ouvre alors directement en plein écran, sans onglets ni barre d'adresse, et le reste même après un rechargement.</p>
@@ -1376,6 +1395,13 @@
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       });
+      const rkShow = async () => { const r = await api('GET', '/api/regie-key'); $('#rkKey').value = r.key; $('#rkKey').select();
+        try { await navigator.clipboard.writeText(r.key); toast('Clé copiée'); } catch (e) {} };
+      $('#rkShow').onclick = () => rkShow().catch(e => toast(e.message, true));
+      $('#rkNew').onclick = async () => {
+        if (!(await ask('Créer une nouvelle clé de régie ?', 'L\u2019ancienne clé ne fonctionnera plus : il faudra coller la nouvelle dans la Régie JT.', 'Nouvelle clé'))) return;
+        try { const r = await api('POST', '/api/regie-key'); $('#rkKey').value = r.key; toast('Nouvelle clé créée'); } catch (e) { toast(e.message, true); }
+      };
       $('#setSave').onclick = () => run(async () => { await api('PUT', '/api/settings', { schoolName: $('#setName').value }); await refresh(); }, 'Réglages enregistrés');
       const pws = $('#pwSave');
       if (pws) pws.onclick = () => {

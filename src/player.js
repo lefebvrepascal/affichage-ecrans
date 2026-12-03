@@ -346,8 +346,39 @@
     if (nxt && nxt.content.type === 'image') { const i = new Image(); i.src = nxt.content.file; }
   }
 
+  /* ---------- Diffusion du JT (Régie JT) : remplace la playlist tant qu'elle dure ---------- */
+  let directUrl = '';
+  function directActive() {
+    const d = config && config.direct;
+    return !!(d && d.url && !PREVIEW && Date.now() + clockSkew < d.until);
+  }
+  function syncDirect() {
+    const el = $('direct');
+    if (directActive()) {
+      const u = config.direct.url;
+      if (directUrl === u) return;
+      if (!directUrl) {                       // la playlist s'efface pour laisser place au JT
+        clearTimeout(timer); currentItem = null;
+        releaseLayer($('A')); releaseLayer($('B')); $('A').classList.remove('on'); $('B').classList.remove('on');
+        $('idle').style.display = 'none';
+      }
+      releaseLayer(el);
+      const f = document.createElement('iframe');
+      f.src = u; f.allow = 'autoplay; fullscreen';
+      f.setAttribute('allowfullscreen', '');
+      el.appendChild(f);
+      el.style.display = 'block'; $('root').classList.add('direct');
+      directUrl = u;
+    } else if (directUrl) {                   // fin du JT : reprise de la playlist
+      releaseLayer(el); el.style.display = 'none'; $('root').classList.remove('direct');
+      directUrl = ''; sig = ''; evaluate();
+    }
+  }
+  setInterval(() => { try { syncDirect(); } catch (e) {} }, 5000);
+
   function next() {
     clearTimeout(timer);
+    if (directUrl) return;
     if (Date.now() - bootedAt > RELOAD_EVERY || memoryHigh()) safeReload();
     if (!items.length) return;
     const prev = idx;
@@ -385,7 +416,7 @@
   }
 
   function evaluate() {
-    if (!config) return;
+    if (!config || directUrl) return;
     const pid = activePlaylistId(config);
     const pl = pid && config.playlists[pid];
     const newSig = (pl ? JSON.stringify(pl) : 'none') + '|' + (config.screen.fill || '');
@@ -427,6 +458,7 @@
     $('clock').style.display = cfg.screen.showClock ? 'block' : 'none';
     setTicker(cfg.screen.ticker);
     showAlert(cfg.alert);
+    syncDirect();
     document.title = (cfg.screen.name || 'Écran') + ' – Affichage';
     evaluate();
     if (!wasLive && liveOn()) reportNow(currentItem);   // la mosaïque vient de s'ouvrir : signaler tout de suite
