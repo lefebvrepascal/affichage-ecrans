@@ -77,6 +77,7 @@ Sans le bouton : *Project configuration › Environment variables* › ajouter `
 
 ## Fonctions
 
+- **Régie JT** : le journal télévisé du collège (application Régie JT) peut prendre l'antenne sur tous les écrans ou certains, image et son, à la place des playlists. Clé à copier dans *Réglages & aide › Régie JT* ; arrêt possible depuis la console. Une alerte reste prioritaire.
 - **Écrans** : appairage par code, état en ligne, orientation paysage/portrait, marge anti-bords coupés, heure, bandeau défilant, commandes à distance (identifier, recharger), erreurs d'affichage signalées dans la console.
 - **Contenus** : images, vidéos, annonces texte, pages web (`https://`), YouTube, horloge, **diaporamas PDF** (PowerPoint ou Keynote exportés en PDF : une page = une diapositive).
 - **Playlists**, créneaux hebdomadaires par écran et **calendrier** : programmation à l'avance d'une playlist sur des dates et des heures précises (portes ouvertes, examens…), avec vue semaine de ce que diffuse chaque écran. Les écrans suivent l'heure de l'établissement, même si leur horloge est fausse.
