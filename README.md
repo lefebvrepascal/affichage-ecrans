@@ -101,3 +101,7 @@ Limites : 300 Mo par fichier, 200 pages par diaporama ; mises à jour sur les é
 | Netlify Blobs (store `affichage`) | Données et médias |
 
 Après modification de `src/` : `cd tools && npm install && node build-player.mjs`, puis redéployer.
+
+---
+
+© 2026 Pascal Lefebvre – Collège du Sacré-Cœur
