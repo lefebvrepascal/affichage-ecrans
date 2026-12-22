@@ -79,7 +79,12 @@ Sans le bouton : *Project configuration › Environment variables* › ajouter `
 
 - **Régie JT** : le journal télévisé du collège (application Régie JT) peut prendre l'antenne sur tous les écrans ou certains, image et son, à la place des playlists. Clé à copier dans *Réglages & aide › Régie JT* ; arrêt possible depuis la console. Une alerte reste prioritaire.
 - **Écrans** : appairage par code, état en ligne, orientation paysage/portrait, marge anti-bords coupés, heure, bandeau défilant, commandes à distance (identifier, recharger), erreurs d'affichage signalées dans la console.
-- **Contenus** : images, vidéos, annonces texte, pages web (`https://`), YouTube, horloge, **diaporamas PDF** (PowerPoint ou Keynote exportés en PDF : une page = une diapositive).
+- **Tableau de bord** : écrans en ligne ou hors ligne, ce que diffuse chaque écran, points à surveiller (écran muet, erreur, contenu expiré…), programmations à venir, contenus les plus diffusés du jour.
+- **Contenus** : images, vidéos, annonces texte, pages web (`https://`), YouTube, horloge, **diaporamas PDF** (PowerPoint ou Keynote exportés en PDF : une page = une diapositive), et les widgets **Météo** (Open-Meteo, sans clé), **Compte à rebours** (« Plus que 12 jours ») et **Actualités** (flux RSS ou Atom, par exemple un site WordPress + `/feed`).
+- **Période de diffusion** de chaque contenu (« à partir du… jusqu'au… ») : il disparaît tout seul des écrans une fois la date passée.
+- **Mise en page avec colonne d'infos** (heure, météo, message, actualités) à droite ou à gauche de la playlist, en bas pour un écran portrait ; **bandeau d'actualités** alimenté par un flux RSS.
+- **Veille programmée** par écran (écran noir la nuit et le week-end) ; une alerte s'affiche quand même.
+- **Rapports de diffusion** (preuve de diffusion) : passages et temps d'affichage par contenu, par écran et par jour, export CSV pour Excel.
 - **Playlists**, créneaux hebdomadaires par écran et **calendrier** : programmation à l'avance d'une playlist sur des dates et des heures précises (portes ouvertes, examens…), avec vue semaine de ce que diffuse chaque écran. Les écrans suivent l'heure de l'établissement, même si leur horloge est fausse.
 - **Alerte générale** en plein écran sur tous les écrans (modèles Évacuation, Confinement, Information). Elle complète les signaux réglementaires et ne les remplace pas.
 - **Comptes administrateurs** nominatifs, mot de passe provisoire à changer à la première connexion.

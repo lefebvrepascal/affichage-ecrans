@@ -84,8 +84,11 @@
     root.style.width = w + 'px'; root.style.height = h + 'px';
     root.style.webkitTransform = tf; root.style.transform = tf;
     root.style.fontSize = (Math.min(w, h) / 100) + 'px';  // 1em = 1 % du plus petit côté
+    root.className = root.className.replace(/\s*\b(portrait|lay-right|lay-left|has-ticker)\b/g, '') +
+      (h > w ? ' portrait' : '') + (panelLayout === 'right' || panelLayout === 'left' ? ' lay-' + panelLayout : '') + (tickerText ? ' has-ticker' : '');
     setTicker(tickerText, true);
   }
+  let panelLayout = 'full';
   window.addEventListener('resize', safe(layout, 'mise en page'));
 
   /* ---------- Outils ---------- */
@@ -123,13 +126,104 @@
       el.querySelector('.t').textContent = hhmmNow(t);
       el.querySelector('.d').textContent = dateLong(t);
     });
+    document.querySelectorAll('[data-cd]').forEach(el => {
+      const c = cdById[el.getAttribute('data-cd')]; if (!c) return;
+      const x = cdText(c); el.querySelector('.big').textContent = x.big; el.querySelector('.unit').textContent = x.unit;
+    });
   }, 1000);
+
+  /* ---------- Widgets : météo, flux d'actualités, compte à rebours ---------- */
+  const WX = {
+    sun: '<circle cx="32" cy="32" r="12" fill="#ffc83d"/><g stroke="#ffc83d" stroke-width="4" stroke-linecap="round"><path d="M32 6v8M32 50v8M6 32h8M50 32h8M13.6 13.6l5.7 5.7M44.7 44.7l5.7 5.7M13.6 50.4l5.7-5.7M44.7 19.3l5.7-5.7"/></g>',
+    moon: '<path d="M40 10a22 22 0 1 0 14 34A18 18 0 0 1 40 10z" fill="#f2e6b5"/>',
+    cloud: '<path d="M19 48h28a11 11 0 0 0 1-22 15 15 0 0 0-29-3 12 12 0 0 0 0 25z" fill="#e4eaf2"/>',
+    dark: '<path d="M19 44h28a11 11 0 0 0 1-22 15 15 0 0 0-29-3 12 12 0 0 0 0 25z" fill="#9aa7b8"/>',
+    small: '<circle cx="22" cy="22" r="9" fill="#ffc83d"/><g stroke="#ffc83d" stroke-width="3" stroke-linecap="round"><path d="M22 5v5M5 22h5M10 10l3.5 3.5M34 10l-3.5 3.5"/></g>',
+    rain: '<g stroke="#6ab7ff" stroke-width="3.5" stroke-linecap="round"><path d="M24 50l-3 8M34 50l-3 8M44 50l-3 8"/></g>',
+    snow: '<g fill="#fff"><circle cx="22" cy="54" r="3"/><circle cx="33" cy="58" r="3"/><circle cx="44" cy="54" r="3"/></g>',
+    bolt: '<path d="M34 44l-8 12h7l-4 8 11-13h-7l4-7z" fill="#ffd23d"/>',
+    fog: '<g stroke="#cfd8e3" stroke-width="4" stroke-linecap="round"><path d="M12 26h40M8 36h44M14 46h36"/></g>'
+  };
+  function wxInfo(code, day) {
+    code = Number(code);
+    const sky = day === false ? WX.moon : WX.sun;
+    if (code === 0) return { l: day === false ? 'Ciel dégagé' : 'Ensoleillé', i: sky };
+    if (code === 1) return { l: day === false ? 'Peu nuageux' : 'Plutôt ensoleillé', i: day === false ? WX.moon : WX.small + WX.cloud.replace('19 48', '23 52') };
+    if (code === 2) return { l: 'Éclaircies', i: WX.small + WX.cloud };
+    if (code === 3) return { l: 'Couvert', i: WX.cloud };
+    if (code === 45 || code === 48) return { l: 'Brouillard', i: WX.fog };
+    if (code >= 51 && code <= 57) return { l: 'Bruine', i: WX.dark + WX.rain };
+    if (code >= 61 && code <= 67) return { l: code === 65 ? 'Forte pluie' : code === 61 ? 'Pluie faible' : 'Pluie', i: WX.dark + WX.rain };
+    if (code >= 71 && code <= 77) return { l: 'Neige', i: WX.dark + WX.snow };
+    if (code >= 80 && code <= 82) return { l: 'Averses', i: WX.small + WX.dark + WX.rain };
+    if (code === 85 || code === 86) return { l: 'Averses de neige', i: WX.dark + WX.snow };
+    if (code >= 95) return { l: 'Orage', i: WX.dark + WX.bolt };
+    return { l: '', i: WX.cloud };
+  }
+  const svgIcon = (i, cls) => '<svg class="' + (cls || 'wi') + '" viewBox="0 0 64 64">' + i + '</svg>';
+  const JCOURT = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+  const dowOf = ymd => new Date(Date.UTC(+ymd.slice(0, 4), +ymd.slice(5, 7) - 1, +ymd.slice(8))).getUTCDay();
+
+  // Données des widgets, demandées au serveur (qui les met en cache pour tous les écrans)
+  const cache = {};
+  function getData(key, url, maxAge, cb) {
+    const e = cache[key];
+    if (e && e.data && Date.now() - e.at < maxAge) { if (cb) cb(e.data); return; }
+    if (e && e.loading) { if (cb) e.cbs.push(cb); return; }
+    const entry = { loading: true, cbs: cb ? [cb] : [], at: e ? e.at : 0, data: e ? e.data : null };
+    cache[key] = entry;
+    fetch(url).then(r => r.json().then(d => { if (!r.ok) throw new Error(d.error || ('erreur ' + r.status)); return d; }))
+      .then(d => { entry.data = d; entry.at = Date.now(); entry.err = null; })
+      .catch(err => { entry.err = err.message || String(err); entry.at = Date.now() - maxAge + 60000; })   // nouvel essai dans 1 min
+      .then(() => { entry.loading = false; const cbs = entry.cbs; entry.cbs = []; cbs.forEach(f => { try { f(entry.data, entry.err); } catch (e) {} }); });
+  }
+  const getWeather = cb => getData('wx', '/api/weather', 15 * 60000, cb);
+  const getFeed = (id, cb) => getData('feed:' + id, '/api/feed/' + id, 10 * 60000, cb);
+
+  function fillWeather(el, c) {
+    getWeather((d, e) => {
+      if (!el.parentNode) return;
+      if (!d) { el.innerHTML = '<div class="wmsg">' + esc(e || 'Météo indisponible') + '</div>'; return; }
+      const cur = wxInfo(d.current.code, d.current.day);
+      let h = '<div class="wnow">' + svgIcon(cur.i, 'wbig') + '<div><div class="wt">' + d.current.t + '°</div><div class="wl">' + esc(cur.l) + '</div>' +
+        '<div class="wc">' + esc(d.city) + (d.days[0] ? ' · ' + d.days[0].min + '° / ' + d.days[0].max + '°' : '') + '</div></div></div>';
+      if (c.style !== 'today') h += '<div class="wdays">' + d.days.slice(1, 5).map(x => { const k = wxInfo(x.code, true);
+        return '<div class="wd"><b>' + JCOURT[dowOf(x.date)] + '</b>' + svgIcon(k.i) + '<span>' + x.max + '°</span><i>' + x.min + '°</i></div>'; }).join('') + '</div>';
+      el.innerHTML = h;
+    });
+  }
+  function fillFeed(el, c) {
+    getFeed(c.id, (d, e) => {
+      if (!el.parentNode) return;
+      if (!d || !d.items.length) { el.querySelector('ul').innerHTML = '<li class="fmsg">' + esc(e || 'Aucune actualité pour le moment') + '</li>'; return; }
+      if (!c.title && d.title) el.querySelector('h1').textContent = d.title;
+      el.querySelector('ul').innerHTML = d.items.slice(0, c.count || 6).map(x => '<li>' + esc(x.title) + '</li>').join('');
+    });
+  }
+
+  // Compte à rebours : jours restants (heure de l'établissement), puis heures le jour J
+  const cdById = {};
+  function cdText(c) {
+    const t = schoolTime();
+    const today = Date.UTC(t.y, t.mo - 1, t.d);
+    const tg = Date.UTC(+c.target.slice(0, 4), +c.target.slice(5, 7) - 1, +c.target.slice(8));
+    const days = Math.round((tg - today) / 864e5);
+    if (days > 1) return { big: String(days), unit: 'jours', pre: 'Plus que' };
+    if (days === 1) return { big: 'Demain', unit: '', pre: '' };
+    if (days === 0 && c.time) {
+      const left = (+c.time.slice(0, 2) * 60 + +c.time.slice(3)) - (t.h * 60 + t.mi);
+      if (left > 0) return { big: left >= 60 ? Math.floor(left / 60) + ' h ' + pad(left % 60) : String(left), unit: left >= 60 ? '' : 'minutes', pre: 'Dans' };
+    }
+    return { big: c.after || 'C\'est aujourd\'hui !', unit: '', pre: '', done: true };
+  }
 
   /* ---------- Bandeau défilant ---------- */
   let tickerText = '';
   function setTicker(text, force) {
     if (text === tickerText && !force) return;
     tickerText = text || '';
+    if (tickerText) { if (!/\bhas-ticker\b/.test(root.className)) root.className += ' has-ticker'; }
+    else root.className = root.className.replace(/\s*\bhas-ticker\b/g, '');
     const t = $('ticker'), span = t.querySelector('span');
     if (!tickerText) { t.style.display = 'none'; return; }
     t.style.display = 'block';
@@ -147,6 +241,85 @@
     span.style.webkitAnimation = 'tick ' + dur + 's linear infinite';
     span.style.animation = 'tick ' + dur + 's linear infinite';
   }
+
+  /* ---------- Colonne d'infos (mise en page à deux zones) ---------- */
+  function updatePanel() {
+    if (!config || panelLayout === 'full') return;
+    const p = $('panel'), s = config.screen;
+    p.querySelector('.pname').textContent = (config.settings && config.settings.schoolName) || '';
+    const txt = p.querySelector('.ptxt');
+    txt.textContent = s.panelText || ''; txt.style.display = s.panelText ? 'block' : 'none';
+    const wx = p.querySelector('.pwx');
+    if (config.settings && config.settings.weather) {
+      wx.style.display = 'block';
+      getWeather(d => {
+        if (!d) { wx.style.display = 'none'; return; }
+        const k = wxInfo(d.current.code, d.current.day);
+        wx.innerHTML = '<div class="pw1">' + svgIcon(k.i) + '<div><b>' + d.current.t + '°</b><span>' + esc(d.city) + '</span><span>' + esc(k.l) + '</span></div></div>' +
+          '<div class="pw2">' + d.days.slice(1, 4).map(x => '<div>' + JCOURT[dowOf(x.date)] + svgIcon(wxInfo(x.code, true).i) + x.max + '°</div>').join('') + '</div>';
+      });
+    } else wx.style.display = 'none';
+    const fd = p.querySelector('.pfeed');
+    // avec des actualités, la colonne garde la météo du jour seulement (place pour les titres)
+    if (s.panelFeed) { if (!/\bwith-feed\b/.test(p.className)) p.className += ' with-feed'; } else p.className = p.className.replace(/\s*\bwith-feed\b/g, '');
+    if (s.panelFeed) {
+      getFeed(s.panelFeed, d => {
+        if (!d || !d.items.length) { fd.style.display = 'none'; return; }
+        fd.style.display = 'block';
+        fd.innerHTML = '<h3>' + esc(d.title || 'Actualités') + '</h3><ul>' + d.items.slice(0, 4).map(x => '<li>' + esc(x.title.length > 110 ? x.title.slice(0, 107) + '…' : x.title) + '</li>').join('') + '</ul>';
+        // on retire les titres qui ne tiennent pas en entier dans la colonne
+        const ul = fd.querySelector('ul');
+        while (ul.lastChild && fd.scrollHeight > fd.clientHeight + 2) ul.removeChild(ul.lastChild);
+        if (!ul.firstChild) fd.style.display = 'none';
+      });
+    } else fd.style.display = 'none';
+  }
+  function updateTicker() {
+    if (!config) return;
+    const base = config.screen.ticker || '', id = config.screen.tickerFeed;
+    if (!id) { setTicker(base); return; }
+    getFeed(id, d => {
+      const heads = d && d.items ? d.items.slice(0, 12).map(x => x.title) : [];
+      setTicker([base].concat(heads).filter(Boolean).join('     •     '));
+    });
+  }
+  setInterval(() => { try { updatePanel(); updateTicker(); } catch (e) {} }, 5 * 60000);
+
+  /* ---------- Rapport de diffusion : passages et secondes par contenu, cumulés par jour ---------- */
+  let pop = { days: {}, dirty: {} }, popCur = null, popAt = 0;
+  try { const p0 = JSON.parse(store.get('sc_pop') || 'null'); if (p0 && p0.days) pop = p0; } catch (e) {}
+  const todayStr = () => { const t = schoolTime(); return t.y + '-' + pad(t.mo) + '-' + pad(t.d); };
+  function popAdd(id, n, sec) {
+    const d = todayStr(), day = pop.days[d] || (pop.days[d] = {}), v = day[id] || (day[id] = [0, 0]);
+    v[0] += n; v[1] += sec; pop.dirty[d] = 1;
+    store.set('sc_pop', JSON.stringify(pop));
+  }
+  function popAccount() {
+    if (popCur && popAt) { const sec = Math.round((Date.now() - popAt) / 1000); if (sec > 0 && sec < 4 * 3600) popAdd(popCur, 0, sec); }
+    popAt = Date.now();
+  }
+  function popSet(id, counted) { if (PREVIEW) return; popAccount(); popCur = id || null; if (id && counted) popAdd(id, 1, 0); }
+  function popSend() {
+    if (PREVIEW || !paired) return;
+    popAccount();
+    const limit = (() => { const t = schoolTime(); const d = new Date(Date.UTC(t.y, t.mo - 1, t.d) - 4 * 864e5); return d.toISOString().slice(0, 10); })();
+    Object.keys(pop.days).forEach(d => { if (d < limit) { delete pop.days[d]; delete pop.dirty[d]; } });
+    Object.keys(pop.dirty).forEach(d => {
+      fetch('/api/pop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId, date: d, counts: pop.days[d] || {} }) })
+        .then(r => { if (r.ok) { delete pop.dirty[d]; store.set('sc_pop', JSON.stringify(pop)); } }).catch(() => {});
+    });
+  }
+  setInterval(() => { try { popSend(); } catch (e) {} }, 5 * 60000);
+
+  /* ---------- Veille programmée (écran noir) ---------- */
+  function asleepNow(cfg) {
+    const z = cfg && cfg.screen && cfg.screen.sleep;
+    if (!z || !z.on || PREVIEW) return false;
+    const t = schoolTime(), hm = hhmmNow(t);
+    if (z.weekend && (t.dow === 0 || t.dow === 6)) return true;
+    return z.start <= z.end ? (hm >= z.start && hm < z.end) : (hm >= z.start || hm < z.end);
+  }
+  let sleeping = false;
 
   /* ---------- Lecture ---------- */
   let config = null, items = [], idx = -1, timer = null, sig = '', front = 'A';
@@ -194,6 +367,31 @@
       d.innerHTML = `<div class="t">${hhmmNow(now)}</div>
         <div class="d">${dateLong(now)}</div>
         <div class="s">${esc((config && config.settings && config.settings.schoolName) || '')}</div>`;
+      return d;
+    }
+    if (c.type === 'weather') {
+      const d = document.createElement('div');
+      d.className = 'wx' + (c.style === 'today' ? ' today' : '');
+      d.innerHTML = '<div class="wmsg">Météo…</div>';
+      fillWeather(d, c);
+      return d;
+    }
+    if (c.type === 'countdown') {
+      const d = document.createElement('div');
+      d.className = 'cd';
+      d.style.background = c.bg || '#1d3557'; d.style.color = c.fg || '#fff';
+      cdById[c.id] = c; d.setAttribute('data-cd', c.id);
+      const x = cdText(c);
+      const tg = c.target, dt = { y: +tg.slice(0, 4), mo: +tg.slice(5, 7), d: +tg.slice(8), dow: dowOf(tg) };
+      d.innerHTML = '<div class="pre">' + esc(x.pre) + '</div><div class="num" style="color:' + esc(c.accent || '#f4a261') + '"><span class="big">' + esc(x.big) + '</span> <span class="unit">' + esc(x.unit) + '</span></div>' +
+        (c.title ? '<h1>' + esc(c.title) + '</h1>' : '') + '<div class="when">' + dateLong(dt) + (c.time ? ' · ' + c.time.replace(':', ' h ') : '') + '</div>';
+      return d;
+    }
+    if (c.type === 'rss') {
+      const d = document.createElement('div');
+      d.className = 'feed';
+      d.innerHTML = '<h1>' + esc(c.title || 'Actualités') + '</h1><ul><li class="fmsg">Chargement des actualités…</li></ul>';
+      fillFeed(d, c);
       return d;
     }
     if (c.type === 'web' || c.type === 'youtube') {
@@ -296,9 +494,9 @@
     const l = config && config.live;
     return !!(l && !PREVIEW && Date.now() + liveOffset < l.until);
   }
-  function reportNow(item, dur) {
+  function reportNow(item, dur, state) {
     if (!liveOn()) return;
-    const body = { deviceId, elapsed: item ? Date.now() - itemStartedAt : 0, state: item ? 'play' : 'idle' };
+    const body = { deviceId, elapsed: item ? Date.now() - itemStartedAt : 0, state: item ? 'play' : (state || (sleeping ? 'sleep' : 'idle')) };
     if (item) {
       body.contentId = item.parentId || (item.content && item.content.id) || '';
       body.duration = dur != null ? dur : Number(item.duration) || 0;
@@ -320,6 +518,7 @@
     layerIn.classList.add('on'); layerOut.classList.remove('on');
     front = back;
     itemStartedAt = Date.now(); currentItem = item;
+    popSet(item.parentId || item.content.id, item.slide == null || item.slide === 0);
     if (item.content.type === 'clock') root.classList.add('full-clock'); else root.classList.remove('full-clock');
     setTimeout(() => { if (front !== layerOut.id) releaseLayer(layerOut); }, 900);
 
@@ -358,7 +557,7 @@
       const u = config.direct.url;
       if (directUrl === u) return;
       if (!directUrl) {                       // la playlist s'efface pour laisser place au JT
-        clearTimeout(timer); currentItem = null;
+        clearTimeout(timer); currentItem = null; popSet(null);
         releaseLayer($('A')); releaseLayer($('B')); $('A').classList.remove('on'); $('B').classList.remove('on');
         $('idle').style.display = 'none';
       }
@@ -385,6 +584,7 @@
     idx = (idx + 1) % items.length;
     // un seul élément fixe : inutile de le recharger
     if (items.length === 1 && prev === idx && items[0].content.type !== 'video' && $(front).firstChild) {
+      popSet(items[0].content.id, true);
       timer = setTimeout(next, Math.max(3, Number(items[0].duration) || 10) * 1000);
       return;
     }
@@ -417,14 +617,28 @@
 
   function evaluate() {
     if (!config || directUrl) return;
+    if (asleepNow(config)) {
+      if (!sleeping) {
+        sleeping = true; sig = 'sleep'; clearTimeout(timer); currentItem = null; items = [];
+        popSet(null); reportNow(null, null, 'sleep');
+        releaseLayer($('A')); releaseLayer($('B')); $('A').classList.remove('on'); $('B').classList.remove('on');
+        $('idle').style.display = 'none'; $('sleep').style.display = 'block';
+      }
+      return;
+    }
+    if (sleeping) { sleeping = false; sig = ''; $('sleep').style.display = 'none'; }
     const pid = activePlaylistId(config);
     const pl = pid && config.playlists[pid];
-    const newSig = (pl ? JSON.stringify(pl) : 'none') + '|' + (config.screen.fill || '');
+    const today = todayStr();
+    const newSig = (pl ? JSON.stringify(pl) : 'none') + '|' + (config.screen.fill || '') + '|' + today;
     if (newSig === sig) return;
     sig = newSig;
+    // contenus hors de leur période de diffusion (et comptes à rebours terminés) : ignorés
+    const inPeriod = c => (!c.from || c.from <= today) && (!c.to || c.to >= today) &&
+      !(c.type === 'countdown' && c.target && c.target < today);
     // un diaporama est déplié en une suite d'images (durée = durée par diapositive)
     items = [];
-    (pl ? pl.items : []).forEach(it => {
+    (pl ? pl.items : []).filter(it => inPeriod(it.content)).forEach(it => {
       if (it.content.type === 'slides') (it.content.slides || []).forEach((f, i) => items.push({ duration: it.duration,
         content: { type: 'image', file: f, fit: it.content.fit }, parentId: it.content.id, slide: i, slides: it.content.slides.length }));
       else items.push(it);
@@ -433,7 +647,7 @@
     idx = -1;
     clearTimeout(timer);
     if (!items.length) {
-      currentItem = null; reportNow(null);
+      currentItem = null; reportNow(null); popSet(null);
       releaseLayer($('A')); releaseLayer($('B')); $('A').classList.remove('on'); $('B').classList.remove('on');
       $('idle').querySelector('.n').textContent = config.screen.name || 'Écran';
       $('idle').style.display = 'flex';
@@ -452,11 +666,15 @@
     if (cfg.live && cfg.live.now) liveOffset = cfg.live.now - Date.now();
     if (cfg.clock && cfg.clock.now) { clockSkew = cfg.clock.now - Date.now(); clockTz = Number(cfg.clock.tz) || 0; }
     $('pair').style.display = 'none';
-    if ((cfg.screen.orientation || 0) !== orientation || (cfg.screen.margin || 0) !== margin) {
-      orientation = cfg.screen.orientation || 0; margin = cfg.screen.margin || 0; layout();
+    const lay = cfg.screen.layout === 'right' || cfg.screen.layout === 'left' ? cfg.screen.layout : 'full';
+    if ((cfg.screen.orientation || 0) !== orientation || (cfg.screen.margin || 0) !== margin || lay !== panelLayout) {
+      orientation = cfg.screen.orientation || 0; margin = cfg.screen.margin || 0; panelLayout = lay; layout();
     }
-    $('clock').style.display = cfg.screen.showClock ? 'block' : 'none';
-    setTicker(cfg.screen.ticker);
+    $('panel').style.display = lay === 'full' ? 'none' : 'flex';
+    // avec la colonne d'infos, l'heure est dans la colonne
+    $('clock').style.display = cfg.screen.showClock && lay === 'full' ? 'block' : 'none';
+    updateTicker();
+    updatePanel();
     showAlert(cfg.alert);
     syncDirect();
     document.title = (cfg.screen.name || 'Écran') + ' – Affichage';

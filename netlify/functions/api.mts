@@ -10,6 +10,7 @@
  *   regiekey           → clé de la Régie JT (diffusion du journal télévisé sur les écrans)
  *   meta/<mediaId>     → description d'un média (type, taille, nb de morceaux)
  *   m/<mediaId>/<n>    → morceaux de 3 Mo du fichier média
+ *   pop/<date>/<deviceId> → rapport de diffusion d'un écran pour un jour : { contentId: [passages, secondes] }
  */
 import { getStore } from "@netlify/blobs";
 import { purgeCache, type Config, type Context } from "@netlify/functions";
@@ -122,13 +123,67 @@ async function currentUser(req: Request, url: URL): Promise<Json | null> {
 const publicUser = (u: Json) => ({ id: u.id, login: u.login, name: u.name, mustChange: !!u.mustChange, createdAt: u.createdAt, lastLogin: u.lastLogin || null });
 
 /* ---------- configuration envoyée aux écrans ---------- */
-function resolvePlaylist(db: Json, id: string) {
+function resolvePlaylist(db: Json, id: string, today = "") {
   const pl = db.playlists.find((p: Json) => p.id === id);
   if (!pl) return null;
   const items = pl.items
     .map((it: Json) => ({ duration: it.duration, content: db.contents.find((c: Json) => c.id === it.contentId) }))
-    .filter((it: Json) => it.content);
+    // contenus dont la date de fin de diffusion est passée : retirés (la date de début est vérifiée par l'écran)
+    .filter((it: Json) => it.content && !(today && it.content.to && it.content.to < today));
   return { id: pl.id, name: pl.name, items };
+}
+const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+function addDays(ymd: string, n: number) {
+  const d = new Date(ymd + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10);
+}
+
+/* ---------- widgets : météo (Open-Meteo, sans clé) et flux RSS ---------- */
+async function fetchText(u: string, ms = 8000) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(u, { signal: ctl.signal, redirect: "follow",
+      headers: { "User-Agent": "Affichage-ecrans/1.0 (+https://github.com/lefebvrepascal/affichage-ecrans)", Accept: "*/*" } });
+    if (!r.ok) throw new Error("Le site a répondu " + r.status);
+    const buf = await r.arrayBuffer();
+    if (buf.byteLength > 3 * 1024 * 1024) throw new Error("Flux trop volumineux");
+    const head = new TextDecoder("latin1").decode(buf.slice(0, 300));
+    const enc = /encoding=["']([\w-]+)["']/i.exec(head)?.[1] || /charset=([\w-]+)/i.exec(r.headers.get("content-type") || "")?.[1] || "utf-8";
+    try { return new TextDecoder(enc.toLowerCase()).decode(buf); } catch { return new TextDecoder().decode(buf); }
+  } finally { clearTimeout(t); }
+}
+const ENT: Json = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", laquo: "«", raquo: "»", rsquo: "’", lsquo: "‘", hellip: "…", eacute: "é", egrave: "è", agrave: "à", ccedil: "ç", ecirc: "ê", ocirc: "ô", ucirc: "û", icirc: "î", ndash: "–", mdash: "—" };
+function cleanXmlText(s: string) {
+  return s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<[^>]+>/g, " ")
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&([a-z]+);/gi, (m, n) => ENT[n.toLowerCase()] ?? m)
+    .replace(/\s+/g, " ").trim();
+}
+async function fetchFeed(u: string) {
+  const xml = await fetchText(u);
+  if (!/<(rss|feed|rdf:RDF)[\s>]/i.test(xml)) throw new Error("Cette adresse n'est pas un flux RSS ou Atom");
+  const chan = /<channel[\s\S]*?<title[^>]*>([\s\S]*?)<\/title>/i.exec(xml) || /<feed[\s\S]*?<title[^>]*>([\s\S]*?)<\/title>/i.exec(xml);
+  const items: Json[] = [];
+  const re = /<(item|entry)[\s>][\s\S]*?<\/\1>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(xml)) && items.length < 20) {
+    const title = cleanXmlText((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(m[0]) || [])[1] || "");
+    const date = cleanXmlText((/<(pubDate|updated|published|dc:date)[^>]*>([\s\S]*?)<\/\1>/i.exec(m[0]) || [])[2] || "");
+    if (title) items.push({ title: title.slice(0, 300), date: date ? (Date.parse(date) || null) : null });
+  }
+  return { title: chan ? cleanXmlText(chan[1]).slice(0, 120) : "", items };
+}
+async function fetchWeather(w: Json, tz: string) {
+  const u = `https://api.open-meteo.com/v1/forecast?latitude=${w.lat}&longitude=${w.lon}` +
+    `&current=temperature_2m,weather_code,wind_speed_10m,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min` +
+    `&timezone=${encodeURIComponent(tz)}&forecast_days=5`;
+  const d = JSON.parse(await fetchText(u));
+  const days = (d.daily?.time || []).map((t: string, i: number) => ({ date: t, code: d.daily.weather_code[i],
+    max: Math.round(d.daily.temperature_2m_max[i]), min: Math.round(d.daily.temperature_2m_min[i]) }));
+  return { city: w.city, at: Date.now(),
+    current: { t: Math.round(d.current.temperature_2m), code: d.current.weather_code, wind: Math.round(d.current.wind_speed_10m), day: d.current.is_day !== 0 },
+    days };
 }
 
 /* ---------- heure de l'établissement (les TV ont souvent une horloge fausse) ---------- */
@@ -155,14 +210,19 @@ function configFor(db: Json, scr: Json) {
     .map((ev: Json) => ({ id: ev.id, playlistId: ev.playlistId, from: ev.from, to: ev.to, days: ev.days || [], start: ev.start, end: ev.end, createdAt: ev.createdAt }));
   const ids = new Set([scr.playlistId, ...(scr.schedules || []).map((r: Json) => r.playlistId), ...events.map((e: Json) => e.playlistId)].filter(Boolean));
   const playlists: Json = {};
-  for (const id of ids) { const r = resolvePlaylist(db, id as string); if (r) playlists[id as string] = r; }
+  for (const id of ids) { const r = resolvePlaylist(db, id as string, today); if (r) playlists[id as string] = r; }
+  const feed = scr.tickerFeed && db.contents.some((c: Json) => c.id === scr.tickerFeed && c.type === "rss") ? scr.tickerFeed : "";
+  const panelFeed = scr.panelFeed && db.contents.some((c: Json) => c.id === scr.panelFeed && c.type === "rss") ? scr.panelFeed : "";
+  const w = db.settings?.weather;
   return {
     type: "config",
     screen: {
       id: scr.id, name: scr.name, playlistId: scr.playlistId, schedules: scr.schedules || [],
       orientation: scr.orientation || 0, margin: scr.margin || 0, fill: scr.fill || "auto", ticker: scr.ticker || "", showClock: scr.showClock !== false, cmd: scr.cmd || null,
+      layout: scr.layout || "full", panelText: scr.panelText || "", panelFeed, tickerFeed: feed, sleep: scr.sleep || null,
     },
-    playlists, settings: db.settings, alert: db.alert, events,
+    playlists, settings: { schoolName: db.settings?.schoolName || "", timezone: db.settings?.timezone, weather: w ? { city: w.city } : null },
+    alert: db.alert, events,
     clock: { now: Date.now(), tz: tzOffsetMin(db.settings?.timezone || TZ_DEFAULT) },
     // diffusion en cours depuis la Régie JT (prend le pas sur la playlist, pas sur l'alerte)
     ...(directFor(db, scr.id) ? { direct: directFor(db, scr.id) } : {}),
@@ -196,6 +256,29 @@ const sameKey = (a: string, b: string) => !!a && !!b && a.length === b.length &&
 function applyContentFields(c: Json, b: Json) {
   if ("name" in b) c.name = str(b.name, 80).trim() || c.name || "Sans titre";
   if ("duration" in b) c.duration = num(b.duration, c.duration ?? 10);
+  // période de diffusion (facultative) : « à partir du » / « jusqu'au » inclus
+  if ("from" in b) { if (b.from && !isDate(b.from)) throw new Error("Date de début de diffusion invalide"); c.from = b.from || ""; }
+  if ("to" in b) { if (b.to && !isDate(b.to)) throw new Error("Date de fin de diffusion invalide"); c.to = b.to || ""; }
+  if (c.from && c.to && c.to < c.from) throw new Error("La fin de diffusion est avant le début");
+  if (c.type === "countdown") {
+    if ("title" in b) c.title = str(b.title, 120).trim();
+    if ("target" in b) { if (!isDate(b.target)) throw new Error("Choisissez la date de l'événement"); c.target = b.target; }
+    if ("time" in b) c.time = b.time ? hhmm(b.time, "") : "";
+    if ("after" in b) c.after = str(b.after, 200).trim();
+    if ("bg" in b) c.bg = color(b.bg, "#1d3557");
+    if ("fg" in b) c.fg = color(b.fg, "#ffffff");
+    if ("accent" in b) c.accent = color(b.accent, "#f4a261");
+  }
+  if (c.type === "rss") {
+    if ("url" in b) {
+      const u = str(b.url, 2000).trim();
+      if (!/^https?:\/\/[^\s]+$/i.test(u)) throw new Error("L'adresse du flux doit commencer par https://");
+      c.url = u;
+    }
+    if ("title" in b) c.title = str(b.title, 120).trim();
+    if ("count" in b) c.count = num(b.count, 6, 1, 10);
+  }
+  if (c.type === "weather" && "style" in b) c.style = b.style === "today" ? "today" : "week";
   if (c.type === "text") {
     if ("title" in b) c.title = str(b.title, 200);
     if ("body" in b) c.body = str(b.body, 3000);
@@ -271,7 +354,7 @@ export default async (req: Request, context: Context) => {
       const b = await body();
       if (!isDevice(b.deviceId)) return err("Identifiant d'écran invalide");
       const t = Date.now();
-      const entry: Json = { at: t, state: b.state === "idle" ? "idle" : "play",
+      const entry: Json = { at: t, state: b.state === "idle" ? "idle" : b.state === "sleep" ? "sleep" : "play",
         startedAt: t - num(b.elapsed, 0, 0, 86400e3) };
       if (entry.state === "play") {
         entry.contentId = str(b.contentId, 20); entry.duration = num(b.duration, 0);
@@ -288,6 +371,44 @@ export default async (req: Request, context: Context) => {
       const entry = { at: Date.now(), msg: str(b.msg, 500), ua: str(b.ua, 300) };
       console.log(`[diag] ${b.deviceId} ${entry.msg} | ${entry.ua}`);
       await store().setJSON(`diag/${b.deviceId}`, entry);
+      return json({ ok: true });
+    }
+
+    /* ---- widgets (public, mis en cache par le CDN : un seul appel au site source pour tous les écrans) ---- */
+    if (r0 === "weather" && M === "GET") {
+      const db = await getDb();
+      const w = db.settings?.weather;
+      if (!w) return json({ error: "Ville de la météo non réglée (console › Réglages & aide)" }, 404);
+      try {
+        return json(await fetchWeather(w, db.settings?.timezone || TZ_DEFAULT), 200,
+          { "Netlify-CDN-Cache-Control": "public, durable, s-maxage=900, stale-while-revalidate=3600", "Netlify-Cache-Tag": "cfg" });
+      } catch (e: any) { return err("Météo indisponible : " + (e?.message || e), 502); }
+    }
+    if (r0 === "feed" && M === "GET" && isId(r1)) {
+      const db = await getDb();
+      const c = db.contents.find((x: Json) => x.id === r1 && x.type === "rss");
+      if (!c) return err("Flux introuvable", 404);
+      try {
+        const f = await fetchFeed(c.url);
+        return json({ title: c.title || f.title, items: f.items.slice(0, 20) }, 200,
+          { "Netlify-CDN-Cache-Control": "public, durable, s-maxage=600, stale-while-revalidate=3600" });
+      } catch (e: any) { return err("Flux indisponible : " + (e?.message || e), 502); }
+    }
+
+    /* ---- rapport de diffusion envoyé par un écran (cumul du jour, réécrit à chaque envoi) ---- */
+    if (r0 === "pop" && M === "POST") {
+      const b = await body();
+      if (!isDevice(b.deviceId) || !isDate(b.date)) return err("Rapport invalide");
+      const db = await getDb();
+      if (!db.screens.some((x: Json) => x.id === b.deviceId)) return err("Écran inconnu", 404);
+      const today = schoolToday(db);
+      if (b.date < addDays(today, -3) || b.date > addDays(today, 1)) return json({ ok: true, ignored: true });
+      const counts: Json = {};
+      for (const [k, v] of Object.entries(b.counts && typeof b.counts === "object" ? b.counts : {}).slice(0, 500)) {
+        if (!isId(k) || !Array.isArray(v)) continue;
+        counts[k] = [num(v[0], 0, 0, 100000), num(v[1], 0, 0, 86400)];
+      }
+      await store().setJSON(`pop/${b.date}/${b.deviceId}`, { at: Date.now(), counts });
       return json({ ok: true });
     }
 
@@ -475,6 +596,16 @@ export default async (req: Request, context: Context) => {
         if ("margin" in b) scr.margin = num(b.margin, 0, 0, 10);
         if ("fill" in b) scr.fill = ["cover", "stretch"].includes(b.fill) ? b.fill : "auto";
         if ("showClock" in b) scr.showClock = !!b.showClock;
+        if ("layout" in b) scr.layout = ["right", "left"].includes(b.layout) ? b.layout : "full";
+        if ("panelText" in b) scr.panelText = str(b.panelText, 300);
+        const rssId = (v: unknown) => (typeof v === "string" && db.contents.some((c: Json) => c.id === v && c.type === "rss") ? v : "");
+        if ("tickerFeed" in b) scr.tickerFeed = rssId(b.tickerFeed);
+        if ("panelFeed" in b) scr.panelFeed = rssId(b.panelFeed);
+        if ("sleep" in b) {
+          const z = b.sleep && typeof b.sleep === "object" ? b.sleep : null;
+          scr.sleep = z && z.on ? { on: true, start: hhmm(z.start, "19:00"), end: hhmm(z.end, "07:30"), weekend: !!z.weekend } : null;
+          if (scr.sleep && scr.sleep.start === scr.sleep.end) return err("Veille : l'heure de début doit être différente de l'heure de fin");
+        }
         if (Array.isArray(b.schedules)) {
           scr.schedules = b.schedules
             .filter((r: Json) => db.playlists.some((p: Json) => p.id === r.playlistId))
@@ -542,7 +673,7 @@ export default async (req: Request, context: Context) => {
       if (!r1 && M === "POST") {
         const b = await body();
         const type = str(b.type, 20);
-        if (!["text", "web", "youtube", "clock", "slides"].includes(type)) return err("Type inconnu");
+        if (!["text", "web", "youtube", "clock", "slides", "weather", "countdown", "rss"].includes(type)) return err("Type inconnu");
         const c: Json = { id: uid(), type, name: "Sans titre", duration: 15, createdAt: Date.now() };
         if (type === "slides") {
           const ids = Array.isArray(b.mediaIds) ? b.mediaIds.filter(isId).slice(0, 200) : [];
@@ -555,8 +686,12 @@ export default async (req: Request, context: Context) => {
           });
         }
         if (type === "text") Object.assign(c, { title: "", body: "", bg: "#1d3557", fg: "#ffffff", accent: "#f4a261" });
+        if (type === "countdown") Object.assign(c, { title: "", target: "", time: "", after: "", bg: "#1d3557", fg: "#ffffff", accent: "#f4a261" });
+        if (type === "rss") Object.assign(c, { url: "", title: "", count: 6 });
+        if (type === "weather") Object.assign(c, { style: "week" });
         try { applyContentFields(c, b); } catch (e: any) { return err(e.message); }
-        if ((type === "web" || type === "youtube") && !c.url) return err("Adresse manquante");
+        if ((type === "web" || type === "youtube" || type === "rss") && !c.url) return err("Adresse manquante");
+        if (type === "countdown" && !c.target) return err("Choisissez la date de l'événement");
         db.contents.push(c);
         await saveDb(db);
         return json(c);
@@ -571,6 +706,7 @@ export default async (req: Request, context: Context) => {
       if (M === "DELETE") {
         db.contents = db.contents.filter((x: Json) => x.id !== c.id);
         for (const p of db.playlists) p.items = p.items.filter((it: Json) => it.contentId !== c.id);
+        for (const x of db.screens) { if (x.tickerFeed === c.id) x.tickerFeed = ""; if (x.panelFeed === c.id) x.panelFeed = ""; }
         await saveDb(db);
         if (c.type === "image" || c.type === "video") context.waitUntil(deleteMedia(c.id));
         if (c.type === "slides") context.waitUntil(Promise.all((c.mediaIds || []).map((id: string) => deleteMedia(id))));
@@ -617,7 +753,6 @@ export default async (req: Request, context: Context) => {
     /* ---- calendrier : programmations datées ---- */
     if (r0 === "events") {
       const db = await getDb();
-      const isDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
       const clean = (b: Json, ev: Json) => {
         if ("name" in b) ev.name = str(b.name, 80).trim();
         if ("playlistId" in b) {
@@ -738,11 +873,56 @@ export default async (req: Request, context: Context) => {
       }
     }
 
+    /* ---- recherche d'une ville pour la météo ---- */
+    if (r0 === "geocode" && M === "GET") {
+      const q = str(url.searchParams.get("q"), 80).trim();
+      if (q.length < 2) return json({ results: [] });
+      try {
+        const d = JSON.parse(await fetchText(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=fr&format=json`));
+        return json({ results: (d.results || []).map((r: Json) => ({ name: r.name, lat: r.latitude, lon: r.longitude,
+          detail: [r.postcodes?.[0], r.admin2 || r.admin1, r.country].filter(Boolean).join(" · ") })) });
+      } catch (e: any) { return err("Recherche impossible : " + (e?.message || e), 502); }
+    }
+    /* ---- essai d'un flux RSS avant de l'enregistrer ---- */
+    if (r0 === "feedtest" && M === "GET") {
+      const u = str(url.searchParams.get("url"), 2000).trim();
+      if (!/^https?:\/\/[^\s]+$/i.test(u)) return err("Adresse invalide");
+      try { return json(await fetchFeed(u)); } catch (e: any) { return err(e?.message || String(e), 502); }
+    }
+
+    /* ---- rapports de diffusion (preuve de diffusion) ---- */
+    if (r0 === "report" && M === "GET") {
+      const from = url.searchParams.get("from") || "", to = url.searchParams.get("to") || "";
+      if (!isDate(from) || !isDate(to) || to < from) return err("Période invalide");
+      const days: string[] = [];
+      for (let d = from; d <= to && days.length < 93; d = addDays(d, 1)) days.push(d);
+      const rows: Json[] = [];
+      await Promise.all(days.map(async day => {
+        const { blobs } = await s.list({ prefix: `pop/${day}/` });
+        await Promise.all(blobs.map(async bl => {
+          const e = (await s.get(bl.key, { type: "json" })) as Json | null;
+          if (!e) return;
+          const screenId = bl.key.split("/")[2];
+          for (const [cid, v] of Object.entries(e.counts || {})) rows.push({ date: day, screenId, contentId: cid, n: (v as number[])[0], sec: (v as number[])[1] });
+        }));
+      }));
+      return json({ from, to: days[days.length - 1], rows });
+    }
+
     /* ---- réglages ---- */
     if (r0 === "settings" && M === "PUT") {
       const db = await getDb();
       const b = await body();
       if ("schoolName" in b) db.settings.schoolName = str(b.schoolName, 120).trim();
+      if ("weather" in b) {
+        const w = b.weather;
+        if (!w) db.settings.weather = null;
+        else {
+          const lat = Number(w.lat), lon = Number(w.lon);
+          if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return err("Coordonnées invalides");
+          db.settings.weather = { city: str(w.city, 80).trim() || "Météo", lat: Math.round(lat * 1e4) / 1e4, lon: Math.round(lon * 1e4) / 1e4 };
+        }
+      }
       await saveDb(db);
       return json(db.settings);
     }

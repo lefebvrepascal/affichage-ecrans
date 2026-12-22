@@ -18,11 +18,13 @@
   header .logo i{width:28px;height:20px;border:3px solid var(--accent);border-radius:4px;display:inline-block;position:relative}
   header .logo i:after{content:"";position:absolute;left:50%;bottom:-8px;width:12px;height:3px;background:var(--accent);transform:translateX(-50%)}
   nav{display:flex;gap:4px;overflow-x:auto}
-  nav button{background:none;border:0;color:#c9d6ea;padding:8px 14px;border-radius:8px;cursor:pointer;white-space:nowrap;font-weight:600}
+  nav button{background:none;border:0;color:#c9d6ea;padding:8px 11px;border-radius:8px;cursor:pointer;white-space:nowrap;font-weight:600}
   nav button:hover{background:rgba(255,255,255,.08);color:#fff}
   nav button.on{background:rgba(255,255,255,.16);color:#fff}
   nav button .badge{background:var(--bad);color:#fff;border-radius:10px;font-size:11px;padding:1px 6px;margin-left:6px}
   header .sp{flex:1}
+  @media (max-width:1560px){ header .logo span{display:none} header{gap:16px} }
+  @media (max-width:1200px){ #whoami{display:none} }
   header .out{background:none;border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:8px;padding:6px 12px;cursor:pointer}
   main{max-width:1240px;margin:0 auto;padding:24px}
   h2{margin:0 0 4px;font-size:22px}
@@ -192,6 +194,37 @@
   .evrow .t{font-weight:700}
   .evrow .m{font-size:13px;color:var(--muted)}
   @media (max-width:820px){ .cal{grid-template-columns:40px repeat(7,minmax(44px,1fr));overflow-x:auto} .cal .blk{font-size:10px;padding:2px 3px} }
+  /* Tableau de bord */
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:18px}
+  .kpi{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;cursor:pointer;transition:.15s}
+  .kpi:hover{border-color:#b8c7dc;box-shadow:0 4px 14px rgba(21,34,56,.06)}
+  .kpi .l{font-size:13px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+  .kpi .v{font-size:30px;font-weight:800;margin:4px 0 2px;letter-spacing:-.01em}
+  .kpi .v small{font-size:17px;color:var(--muted);font-weight:600}
+  .kpi .s{font-size:13px;color:var(--muted)}
+  .kpi .s.bad{color:var(--bad);font-weight:600}
+  .kpi .s.ok{color:var(--ok);font-weight:600}
+  .dash{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;align-items:start}
+  @media (max-width:980px){ .dash{grid-template-columns:1fr} }
+  table.t{width:100%;border-collapse:collapse;font-size:14px}
+  table.t th{text-align:left;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+  table.t td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+  table.t tr:last-child td{border-bottom:0}
+  table.t tr.clk{cursor:pointer}
+  table.t tr.clk:hover td{background:var(--soft)}
+  table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .pill{display:inline-block;font-size:12px;font-weight:700;border-radius:10px;padding:1px 8px;background:var(--soft);color:var(--muted);white-space:nowrap}
+  .pill.bad{background:#fdeeee;color:#a3262b}.pill.ok{background:#e6f5ee;color:#1d7a50}.pill.warn{background:#fff3e3;color:#a85b10}.pill.blue{background:#e8f0fd;color:#2a5bb5}
+  .watch{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .watch:last-child{border-bottom:0}
+  .watch .i{width:26px;height:26px;border-radius:8px;flex:none;display:flex;align-items:center;justify-content:center;font-size:14px}
+  .watch .i.bad{background:#fdeeee}.watch .i.warn{background:#fff3e3}.watch .i.ok{background:#e6f5ee}
+  .rbar{height:8px;border-radius:4px;background:var(--accent);min-width:2px}
+  .barw{background:var(--soft);border-radius:4px;width:100%}
+  .rpre{display:flex;gap:6px;flex-wrap:wrap}
+  .rpre .btn.on{background:var(--brand);border-color:var(--brand);color:#fff}
+  .wxres{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+  .wxres button{text-align:left}
   .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:10px;z-index:60;box-shadow:0 6px 20px rgba(0,0,0,.2)}
   .toast.err{background:var(--bad)}
   .empty{text-align:center;color:var(--muted);padding:30px}
@@ -241,12 +274,14 @@
   <header>
     <div class="logo"><i></i><span id="brand">Affichage</span></div>
     <nav id="nav">
+      <button data-tab="dash">Tableau de bord</button>
       <button data-tab="live">En direct</button>
       <button data-tab="screens">Écrans</button>
       <button data-tab="contents">Contenus</button>
       <button data-tab="playlists">Playlists</button>
       <button data-tab="calendar">Calendrier</button>
       <button data-tab="alert">Alerte</button>
+      <button data-tab="reports">Rapports</button>
       <button data-tab="settings">Réglages &amp; aide</button>
     </nav>
     <div class="sp"></div>
@@ -268,14 +303,15 @@
   };
   let token = store.get('sc_admin_token') || '';
   let S = null;              // état complet renvoyé par le serveur
-  let tab = store.get('sc_tab') || 'screens';
+  let tab = store.get('sc_tab') || 'dash';
   let selPl = null;          // playlist sélectionnée
   let plDraft = null;        // brouillon d'édition de playlist
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const DAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
-  const TYPES = { image: 'Image', video: 'Vidéo', text: 'Annonce', web: 'Page web', youtube: 'YouTube', clock: 'Horloge', slides: 'Diaporama' };
-  const ICONS = { web: '🌐', youtube: '▶', clock: '🕒', video: '🎬', image: '🖼', slides: '📊' };
+  const TYPES = { image: 'Image', video: 'Vidéo', text: 'Annonce', web: 'Page web', youtube: 'YouTube', clock: 'Horloge', slides: 'Diaporama',
+    weather: 'Météo', countdown: 'Compte à rebours', rss: 'Actualités' };
+  const ICONS = { web: '🌐', youtube: '▶', clock: '🕒', video: '🎬', image: '🖼', slides: '📊', weather: '⛅', countdown: '⏳', rss: '📰' };
   const nSlides = c => (c && c.slides ? c.slides.length : 0);
 
   function toast(msg, err) {
@@ -408,6 +444,8 @@
         renderPending();
         if (old.screens.length !== S.screens.length) render();
       }
+      // tableau de bord : tenu à jour (sauf pendant une saisie)
+      if (tab === 'dash' && !document.activeElement.closest('input,textarea,select,.ov') && !document.querySelector('.ov')) { render(); return; }
       // la Régie JT vient de prendre ou de rendre l'antenne : bandeau à jour (sauf pendant une saisie)
       if (!!old.direct !== !!S.direct && !document.activeElement.closest('input,textarea,select,.ov')) render();
       updateNav();
@@ -429,7 +467,9 @@
     $('#brand').textContent = S.settings.schoolName ? 'Affichage · ' + S.settings.schoolName : 'Affichage';
     document.title = 'Affichage – ' + (S.settings.schoolName || 'Console');
     const m = $('#main');
-    if (tab === 'live') m.innerHTML = viewLive();
+    if (tab === 'dash') m.innerHTML = viewDash();
+    else if (tab === 'reports') m.innerHTML = viewReports();
+    else if (tab === 'live') m.innerHTML = viewLive();
     else if (tab === 'screens') m.innerHTML = viewScreens();
     else if (tab === 'contents') m.innerHTML = viewContents();
     else if (tab === 'playlists') m.innerHTML = viewPlaylists();
@@ -442,6 +482,226 @@
     const ds = $('#dirStop');
     if (ds) ds.onclick = () => run(async () => { await api('DELETE', '/api/direct'); await refresh(); }, 'Diffusion arrêtée : les écrans reprennent leur playlist');
     bind();
+  }
+
+  /* ================= TABLEAU DE BORD ================= */
+  const fmtHMS = s => { s = Math.round(s || 0); if (s < 60) return s + ' s'; const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+    return h ? h + ' h ' + String(m).padStart(2, '0') : m + ' min'; };
+  const shortDate = s => new Date(s + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  // période de diffusion d'un contenu : 'expired' | 'future' | 'until' | ''
+  function periodOf(c, today) {
+    if (!c) return '';
+    if (c.to && c.to < today) return 'expired';
+    if (c.type === 'countdown' && c.target && c.target < today) return 'expired';
+    if (c.from && c.from > today) return 'future';
+    if (c.to) return 'until';
+    return '';
+  }
+  function periodPill(c, today) {
+    const p = periodOf(c, today);
+    if (p === 'expired') return '<span class="pill bad">Expiré</span>';
+    if (p === 'future') return `<span class="pill blue">À partir du ${shortDate(c.from)}</span>`;
+    if (p === 'until') return `<span class="pill ${c.to <= addDaysYmd(today, 7) ? 'warn' : ''}">Jusqu'au ${shortDate(c.to)}</span>`;
+    return '';
+  }
+  const addDaysYmd = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return ymd(x); };
+  function sleepingNow(s, d) {
+    const z = s.sleep; if (!z || !z.on) return false;
+    const dow = d.getDay(), hm = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    if (z.weekend && (dow === 0 || dow === 6)) return true;
+    return inWin(hm, z.start, z.end);
+  }
+  function nowPlaying(s) {
+    const d = new Date(), dow = d.getDay() === 0 ? 7 : d.getDay();
+    if (S.direct && (!S.direct.screens || !S.direct.screens.length || S.direct.screens.includes(s.id))) return { label: '📺 Journal télévisé en direct' };
+    if (sleepingNow(s, d)) return { label: '🌙 En veille', sleep: true };
+    const r = resolveAt(s, ymd(d), dow, pad2(d.getHours()) + ':' + pad2(d.getMinutes()));
+    const p = r.pl ? plById(r.pl) : null;
+    if (!p) return { label: 'Aucune playlist', none: true };
+    return { label: (r.src === 'ev' ? '📅 ' : r.src === 'wk' ? '🔁 ' : '') + p.name, sub: r.src === 'ev' ? r.ev.name : r.src === 'wk' ? 'créneau hebdomadaire' : 'playlist par défaut', pl: p };
+  }
+
+  let dashPop = null, dashPopAt = 0;
+  function viewDash() {
+    const today = ymd(new Date());
+    const on = S.screens.filter(s => s.online).length, off = S.screens.length - on;
+    const used = new Set(); S.playlists.forEach(p => p.items.forEach(it => used.add(it.contentId)));
+    const expiring = S.contents.filter(c => c.to && c.to >= today && c.to <= addDaysYmd(today, 7));
+    const expiredUsed = S.contents.filter(c => periodOf(c, today) === 'expired' && used.has(c.id));
+    const evs = (S.events || []);
+    const curEv = evs.filter(e => e.from <= today && e.to >= today), nextEv = evs.filter(e => e.from > today).sort((a, b) => (a.from + a.start).localeCompare(b.from + b.start));
+    // points à surveiller
+    const w = [];
+    if (S.alert) w.push(['bad', '🚨', `<strong>Alerte en cours</strong> : « ${esc(S.alert.title)} » depuis ${ago(S.alert.at)}`, 'alert']);
+    S.screens.filter(s => !s.online).forEach(s => w.push(['bad', '📴', `<strong>${esc(s.name)}</strong> est hors ligne (vu ${ago(s.lastSeen)})`, 'screens']));
+    S.screens.filter(s => s.diag).forEach(s => w.push(['warn', '⚠', `<strong>${esc(s.name)}</strong> a signalé une erreur ${ago(s.diag.at)}`, 'screens']));
+    S.screens.forEach(s => { const n = nowPlaying(s); if (n.none && !n.sleep) w.push(['warn', '▫', `<strong>${esc(s.name)}</strong> n'a rien à diffuser en ce moment`, 'screens']); });
+    S.screens.forEach(s => { const n = nowPlaying(s); if (n.pl && !n.pl.items.some(it => { const c = contentById(it.contentId); return c && !['expired', 'future'].includes(periodOf(c, today)); }))
+      w.push(['warn', '▫', `La playlist <strong>${esc(n.pl.name)}</strong> diffusée sur ${esc(s.name)} n'a aucun contenu valide aujourd'hui`, 'playlists']); });
+    if (S.pending.length) w.push(['warn', '➕', `${S.pending.length} écran${S.pending.length > 1 ? 's' : ''} attend${S.pending.length > 1 ? 'ent' : ''} d'être appairé${S.pending.length > 1 ? 's' : ''}`, 'screens']);
+    expiredUsed.forEach(c => w.push(['warn', '⌛', `« ${esc(c.name)} » est expiré mais encore dans une playlist (il n'est plus diffusé)`, 'contents']));
+    expiring.forEach(c => w.push(['ok', '🗓', `« ${esc(c.name)} » sera diffusé jusqu'au ${shortDate(c.to)}`, 'contents']));
+    const evRowMini = e => { const p = plById(e.playlistId); return `<div class="watch" style="cursor:pointer" data-go="calendar"><div class="i" style="background:${plColor(e.playlistId)}22">📅</div>
+      <div><strong>${esc(e.name)}</strong> <span class="muted">→ ${esc(p ? p.name : '—')}</span><div class="muted" style="font-size:13px">${e.from === e.to ? frDate(e.from) : frDate(e.from) + ' → ' + frDate(e.to)}${e.start === '00:00' && e.end === '24:00' ? '' : ' · ' + e.start + '–' + e.end}</div></div></div>`; };
+    const dateTxt = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    return `
+      <h2>Tableau de bord</h2>
+      <p class="sub">${dateTxt.charAt(0).toUpperCase() + dateTxt.slice(1)} — l'essentiel de vos écrans en un coup d'œil.</p>
+      <div class="kpis">
+        <div class="kpi" data-go="screens"><div class="l">Écrans en ligne</div><div class="v">${on}<small> / ${S.screens.length}</small></div>
+          <div class="s ${off ? 'bad' : 'ok'}">${S.screens.length ? (off ? off + ' hors ligne' : 'Tous les écrans répondent') : 'Aucun écran appairé'}</div></div>
+        <div class="kpi" data-go="reports"><div class="l">Diffusions aujourd'hui</div><div class="v" id="kPop">…</div><div class="s" id="kPopS">passages de contenus</div></div>
+        <div class="kpi" data-go="contents"><div class="l">Contenus</div><div class="v">${S.contents.length}<small> · ${S.playlists.length} playlist${S.playlists.length > 1 ? 's' : ''}</small></div>
+          <div class="s ${expiring.length ? '' : ''}">${expiring.length ? expiring.length + ' fin' + (expiring.length > 1 ? 's' : '') + ' de diffusion sous 7 jours' : 'Aucune fin de diffusion proche'}</div></div>
+        <div class="kpi" data-go="calendar"><div class="l">Programmations</div><div class="v">${curEv.length}<small> en cours</small></div>
+          <div class="s">${nextEv.length ? nextEv.length + ' à venir' : 'Aucune à venir'}</div></div>
+      </div>
+      <div class="dash">
+        <div>
+          <div class="panel">
+            <h3>Écrans en ce moment</h3>
+            ${S.screens.length ? `<table class="t"><thead><tr><th></th><th>Écran</th><th>Diffuse</th><th>Mise en page</th><th class="n">Vu</th></tr></thead><tbody>
+            ${S.screens.map(s => { const n = nowPlaying(s); return `<tr class="clk" data-go="screens">
+              <td style="width:18px"><span class="dot ${s.online ? 'on' : ''}"></span></td>
+              <td><strong>${esc(s.name)}</strong>${s.location ? `<div class="muted" style="font-size:12px">${esc(s.location)}</div>` : ''}</td>
+              <td>${s.online ? '' : '<span class="pill bad">hors ligne</span> '}${esc(n.label)}${n.sub ? `<div class="muted" style="font-size:12px">${esc(n.sub)}</div>` : ''}</td>
+              <td class="muted" style="font-size:13px">${s.layout === 'right' || s.layout === 'left' ? 'Colonne d\'infos' : 'Plein écran'}${s.orientation === 90 || s.orientation === 270 ? ' · portrait' : ''}${s.sleep && s.sleep.on ? `<div>🌙 ${s.sleep.start}–${s.sleep.end}${s.sleep.weekend ? ' + w.-e.' : ''}</div>` : ''}</td>
+              <td class="n muted" style="font-size:13px">${s.online ? 'en ligne' : ago(s.lastSeen)}</td></tr>`; }).join('')}
+            </tbody></table>` : '<p class="muted" style="margin:0">Aucun écran. <a href="#" data-go="screens">Appairer un premier écran</a>.</p>'}
+          </div>
+          <div class="panel">
+            <h3>Contenus les plus diffusés aujourd'hui</h3>
+            <div id="dTop"><p class="muted" style="margin:0">Chargement…</p></div>
+          </div>
+        </div>
+        <div>
+          <div class="panel">
+            <h3>À surveiller</h3>
+            ${w.length ? w.slice(0, 12).map(x => `<div class="watch" style="cursor:pointer" data-go="${x[3]}"><div class="i ${x[0]}">${x[1]}</div><div>${x[2]}</div></div>`).join('')
+              : '<div class="watch"><div class="i ok">✓</div><div>Tout fonctionne : aucun point à signaler.</div></div>'}
+          </div>
+          <div class="panel">
+            <h3>Programmations</h3>
+            ${curEv.length ? '<div class="muted" style="font-size:12px;font-weight:700;text-transform:uppercase">En cours</div>' + curEv.slice(0, 3).map(evRowMini).join('') : ''}
+            ${nextEv.length ? '<div class="muted" style="font-size:12px;font-weight:700;text-transform:uppercase;margin-top:6px">À venir</div>' + nextEv.slice(0, 5).map(evRowMini).join('') : ''}
+            ${!curEv.length && !nextEv.length ? '<p class="muted" style="margin:0">Aucune programmation. <a href="#" data-go="calendar">Programmer une playlist à une date</a>.</p>' : ''}
+          </div>
+          <div class="panel">
+            <h3>Raccourcis</h3>
+            <div class="row" style="gap:8px">
+              <button class="btn sm" data-go="contents">+ Contenu</button>
+              <button class="btn sm" data-go="calendar">+ Programmation</button>
+              <button class="btn sm" data-go="live">Voir en direct</button>
+              <button class="btn sm danger" data-go="alert">Alerte</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+  async function loadDashPop() {
+    const today = ymd(new Date());
+    try {
+      if (!dashPop || Date.now() - dashPopAt > 60000) { dashPop = await api('GET', `/api/report?from=${today}&to=${today}`); dashPopAt = Date.now(); }
+    } catch (e) { if ($('#kPop')) $('#kPop').textContent = '—'; return; }
+    if (tab !== 'dash' || !$('#kPop')) return;
+    const n = dashPop.rows.reduce((a, r) => a + r.n, 0), sec = dashPop.rows.reduce((a, r) => a + r.sec, 0);
+    $('#kPop').textContent = n.toLocaleString('fr-FR');
+    $('#kPopS').textContent = n ? fmtHMS(sec) + ' de diffusion cumulée' : 'Les écrans envoient leurs chiffres toutes les 5 min';
+    const by = {};
+    dashPop.rows.forEach(r => { const x = by[r.contentId] || (by[r.contentId] = { n: 0, sec: 0 }); x.n += r.n; x.sec += r.sec; });
+    const top = Object.entries(by).sort((a, b) => b[1].sec - a[1].sec).slice(0, 6);
+    const max = top.length ? top[0][1].sec || 1 : 1;
+    $('#dTop').innerHTML = top.length ? `<table class="t"><tbody>${top.map(([id, x]) => { const c = contentById(id);
+      return `<tr><td style="width:40%"><strong>${esc(c ? c.name : 'Contenu supprimé')}</strong><div class="muted" style="font-size:12px">${c ? TYPES[c.type] || '' : ''}</div></td>
+        <td><div class="barw"><div class="rbar" style="width:${Math.max(2, x.sec / max * 100)}%"></div></div></td>
+        <td class="n">${x.n} ×</td><td class="n muted">${fmtHMS(x.sec)}</td></tr>`; }).join('')}</tbody></table>`
+      : '<p class="muted" style="margin:0">Pas encore de chiffres aujourd\'hui : les écrans les envoient toutes les 5 minutes.</p>';
+  }
+
+  /* ================= RAPPORTS ================= */
+  let rep = { preset: '7', from: '', to: '', screen: '', data: null, loading: false };
+  function repRange(p) {
+    const t = new Date(), d = ymd(t);
+    if (p === 'today') return [d, d];
+    if (p === 'yday') { const y = addDaysYmd(d, -1); return [y, y]; }
+    if (p === '30') return [addDaysYmd(d, -29), d];
+    if (p === 'month') return [d.slice(0, 8) + '01', d];
+    return [addDaysYmd(d, -6), d];
+  }
+  function viewReports() {
+    if (!rep.from) [rep.from, rep.to] = repRange(rep.preset);
+    const P = [['today', 'Aujourd\'hui'], ['yday', 'Hier'], ['7', '7 derniers jours'], ['30', '30 derniers jours'], ['month', 'Ce mois-ci']];
+    return `
+      <h2>Rapports de diffusion</h2>
+      <p class="sub">Combien de fois et combien de temps chaque contenu a réellement été affiché, écran par écran (preuve de diffusion).</p>
+      <div class="panel">
+        <div class="row" style="align-items:flex-end">
+          <div class="rpre" style="flex-basis:100%">${P.map(([k, l]) => `<button class="btn sm ${rep.preset === k ? 'on' : ''}" data-rp="${k}">${l}</button>`).join('')}</div>
+          <div style="flex:1"></div>
+          <label class="f">Du<input type="date" id="rFrom" value="${rep.from}"></label>
+          <label class="f">Au<input type="date" id="rTo" value="${rep.to}"></label>
+          <label class="f">Écran<select id="rScr" style="min-width:170px"><option value="">Tous les écrans</option>${S.screens.map(x => `<option value="${x.id}" ${x.id === rep.screen ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+          <button class="btn pri" id="rGo">Afficher</button>
+          <button class="btn" id="rCsv">Exporter (Excel)</button>
+        </div>
+      </div>
+      <div id="rOut">${rep.data ? reportHtml() : '<div class="panel empty">Chargement…</div>'}</div>
+      <p class="muted" style="font-size:13px">Les écrans comptent eux-mêmes chaque passage et le temps d'affichage, puis envoient leurs chiffres toutes les 5 minutes (le jour en cours se complète donc au fil de la journée). Les diffusions du JT et les périodes de veille ne sont pas comptées.</p>`;
+  }
+  function repRows() { return rep.data ? rep.data.rows.filter(r => !rep.screen || r.screenId === rep.screen) : []; }
+  function reportHtml() {
+    const rows = repRows();
+    if (!rows.length) return '<div class="panel empty">Aucune diffusion enregistrée sur cette période.<br><span style="font-size:13px">Les chiffres sont collectés depuis la mise en place des rapports.</span></div>';
+    const scrName = id => (S.screens.find(x => x.id === id) || {}).name || 'Écran retiré';
+    const tot = rows.reduce((a, r) => (a.n += r.n, a.sec += r.sec, a), { n: 0, sec: 0 });
+    const group = key => { const g = {}; rows.forEach(r => { const k = r[key]; const x = g[k] || (g[k] = { n: 0, sec: 0, set: new Set() }); x.n += r.n; x.sec += r.sec; x.set.add(key === 'contentId' ? r.screenId : r.contentId); }); return Object.entries(g).sort((a, b) => b[1].sec - a[1].sec); };
+    const byC = group('contentId'), byS = group('screenId'), byD = group('date').sort((a, b) => a[0].localeCompare(b[0]));
+    const maxC = byC[0][1].sec || 1, maxD = Math.max(...byD.map(d => d[1].sec), 1);
+    return `
+      <div class="kpis">
+        <div class="kpi" style="cursor:default"><div class="l">Passages</div><div class="v">${tot.n.toLocaleString('fr-FR')}</div><div class="s">tous contenus confondus</div></div>
+        <div class="kpi" style="cursor:default"><div class="l">Temps d'affichage</div><div class="v">${fmtHMS(tot.sec)}</div><div class="s">cumulé sur les écrans</div></div>
+        <div class="kpi" style="cursor:default"><div class="l">Contenus diffusés</div><div class="v">${byC.length}</div><div class="s">sur ${byS.length} écran${byS.length > 1 ? 's' : ''}</div></div>
+      </div>
+      <div class="dash">
+        <div class="panel"><h3>Par contenu</h3>
+          <table class="t"><thead><tr><th>Contenu</th><th></th><th class="n">Passages</th><th class="n">Durée</th><th class="n">Écrans</th></tr></thead><tbody>
+          ${byC.map(([id, x]) => { const c = contentById(id); return `<tr><td><strong>${esc(c ? c.name : 'Contenu supprimé')}</strong><div class="muted" style="font-size:12px">${c ? TYPES[c.type] || '' : ''}</div></td>
+            <td style="width:28%"><div class="barw"><div class="rbar" style="width:${Math.max(2, x.sec / maxC * 100)}%"></div></div></td>
+            <td class="n">${x.n.toLocaleString('fr-FR')}</td><td class="n">${fmtHMS(x.sec)}</td><td class="n">${x.set.size}</td></tr>`; }).join('')}
+          </tbody></table></div>
+        <div>
+          <div class="panel"><h3>Par écran</h3>
+            <table class="t"><thead><tr><th>Écran</th><th class="n">Passages</th><th class="n">Durée</th></tr></thead><tbody>
+            ${byS.map(([id, x]) => `<tr><td><strong>${esc(scrName(id))}</strong><div class="muted" style="font-size:12px">${x.set.size} contenu${x.set.size > 1 ? 's' : ''}</div></td><td class="n">${x.n.toLocaleString('fr-FR')}</td><td class="n">${fmtHMS(x.sec)}</td></tr>`).join('')}
+            </tbody></table></div>
+          <div class="panel"><h3>Par jour</h3>
+            <table class="t"><tbody>${byD.map(([d, x]) => `<tr><td style="white-space:nowrap">${frDate(d)}</td><td style="width:45%"><div class="barw"><div class="rbar" style="width:${Math.max(2, x.sec / maxD * 100)}%;background:var(--brand2)"></div></div></td><td class="n muted">${fmtHMS(x.sec)}</td></tr>`).join('')}</tbody></table></div>
+        </div>
+      </div>`;
+  }
+  async function loadReport() {
+    rep.loading = true;
+    try { rep.data = await api('GET', `/api/report?from=${rep.from}&to=${rep.to}`); }
+    catch (e) { toast(e.message, true); rep.data = { rows: [] }; }
+    rep.loading = false;
+    if (tab === 'reports' && $('#rOut')) $('#rOut').innerHTML = reportHtml();
+  }
+  function exportCsv() {
+    const rows = repRows();
+    if (!rows.length) return toast('Rien à exporter sur cette période', true);
+    const q = v => { v = String(v == null ? '' : v); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    const lines = [['Date', 'Écran', 'Emplacement', 'Contenu', 'Type', 'Passages', 'Durée (s)', 'Durée (h:min:s)'].join(';')];
+    rows.slice().sort((a, b) => a.date.localeCompare(b.date) || a.screenId.localeCompare(b.screenId)).forEach(r => {
+      const s = S.screens.find(x => x.id === r.screenId) || {}, c = contentById(r.contentId);
+      const hms = [Math.floor(r.sec / 3600), Math.floor(r.sec % 3600 / 60), r.sec % 60].map(n => String(n).padStart(2, '0')).join(':');
+      lines.push([r.date, s.name || 'Écran retiré', s.location || '', c ? c.name : 'Contenu supprimé', c ? TYPES[c.type] || c.type : '', r.n, r.sec, hms].map(q).join(';'));
+    });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    a.download = `diffusions_${rep.from}_${rep.to}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
 
   /* ================= MOSAÏQUE EN DIRECT ================= */
@@ -488,6 +748,9 @@
       return m ? `<div class="pic cover" style="background-image:url('https://i.ytimg.com/vi/${m[1]}/hqdefault.jpg')"></div>` : '<div class="web"><b>▶</b><span>YouTube</span></div>';
     }
     if (c.type === 'web') { let h = c.url; try { h = new URL(c.url).hostname; } catch (e) {} return `<div class="web"><b>🌐</b><span>${esc(h)}</span></div>`; }
+    if (c.type === 'weather') return `<div class="web" style="background:linear-gradient(160deg,#1e5aa8,#0d2c57)"><b>⛅</b><span>Météo${S.settings.weather ? ' · ' + esc(S.settings.weather.city) : ''}</span></div>`;
+    if (c.type === 'countdown') return `<div class="txt" style="background:${esc(c.bg)};color:${esc(c.fg)};align-items:center;text-align:center"><h1 style="color:${esc(c.accent)}">⏳</h1><p>${esc(c.title || c.name)}</p></div>`;
+    if (c.type === 'rss') return `<div class="web" style="background:#eef2f8;color:#152238"><b>📰</b><span>${esc(c.title || c.name)}</span></div>`;
     return '<div class="web"><b>•</b></div>';
   }
 
@@ -495,6 +758,7 @@
     if (!x.online) return 'Hors ligne · vu ' + ago(x.lastSeen);
     if (!np) return 'En attente du signal de l\'écran…';
     if (np.state === 'idle') return 'Aucune playlist à diffuser';
+    if (np.state === 'sleep') return 'En veille (écran noir)';
     let t = c ? (TYPES[c.type] || '') + ' « ' + c.name + ' »' : 'Contenu supprimé';
     if (np.slides) t += ` · diapo ${np.slide + 1}/${np.slides}`;
     return t;
@@ -529,7 +793,7 @@
         t.dataset.key = key;
         const lm = t.querySelector('.lm');
         lm.querySelectorAll('video').forEach(v => { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} });
-        lm.innerHTML = np ? liveMedia(c, Object.assign({ fill: x.fill }, np)) : (x.now && x.now.state === 'idle' ? `<div class="web"><span>${esc(x.name)}</span><span style="font-size:3.4em;opacity:.6">Aucune playlist</span></div>` : '');
+        lm.innerHTML = np ? liveMedia(c, Object.assign({ fill: x.fill }, np)) : x.now && x.now.state === 'sleep' ? '<div class="web" style="background:#000"><span style="opacity:.5">🌙 En veille</span></div>' : (x.now && x.now.state === 'idle' ? `<div class="web"><span>${esc(x.name)}</span><span style="font-size:3.4em;opacity:.6">Aucune playlist</span></div>` : '');
         const v = lm.querySelector('video');
         if (v) v.addEventListener('loadedmetadata', () => { try { if (v.duration) v.currentTime = ((serverNow() - np.startedAt) / 1000) % v.duration; } catch (e) {} });
       }
@@ -807,6 +1071,11 @@
     </div>`;
   }
 
+  function rssOptions(sel) {
+    const feeds = S.contents.filter(c => c.type === 'rss');
+    return `<option value="">— Aucune —</option>` + feeds.map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('') +
+      (feeds.length ? '' : '<option value="" disabled>Ajoutez d\'abord un contenu « Actualités (RSS) »</option>');
+  }
   function screenCard(s) {
     return `<div class="scard" data-screen="${s.id}">
       <div class="hd">
@@ -839,6 +1108,22 @@
         <label class="f" style="flex-direction:row;align-items:center;gap:8px;align-self:end;padding-bottom:9px"><input type="checkbox" class="sClk" ${s.showClock ? 'checked' : ''}> Afficher l'heure</label>
       </div>
       <div class="rules">
+        <div class="row" style="margin-bottom:8px"><strong>Mise en page et veille</strong></div>
+        <div class="fields">
+          <label class="f">Mise en page<select class="sLay">
+            ${[['full', 'Plein écran'], ['right', 'Playlist + colonne d\'infos à droite'], ['left', 'Playlist + colonne d\'infos à gauche']].map(([v, l]) => `<option value="${v}" ${(s.layout || 'full') === v ? 'selected' : ''}>${l}</option>`).join('')}
+          </select></label>
+          <label class="f">Actualités dans la colonne<select class="sPFeed">${rssOptions(s.panelFeed)}</select></label>
+          <label class="f">Actualités dans le bandeau<select class="sTFeed">${rssOptions(s.tickerFeed)}</select></label>
+        </div>
+        <label class="f sPTxtW" style="margin-top:10px;display:${s.layout === 'right' || s.layout === 'left' ? 'flex' : 'none'}">Message de la colonne d'infos (facultatif)<input type="text" class="sPTxt" value="${esc(s.panelText || '')}" maxlength="300" placeholder="ex. Bienvenue au collège ! Accueil ouvert de 7 h 45 à 17 h 30"></label>
+        <p class="muted sLayHelp" style="font-size:13px;margin:6px 0 0;display:${s.layout === 'right' || s.layout === 'left' ? 'block' : 'none'}">La colonne affiche l'heure, la date, la météo${S.settings.weather ? ' (' + esc(S.settings.weather.city) + ')' : ' (ville à régler dans Réglages &amp; aide)'}, votre message et les titres du flux choisi. En portrait, elle passe en bas de l'écran.</p>
+        <div class="rule" style="margin-top:10px">
+          <label style="display:inline-flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" class="zOn" ${s.sleep && s.sleep.on ? 'checked' : ''}> 🌙 Veille programmée (écran noir)</label>
+          de <input type="time" class="zS" value="${esc(s.sleep ? s.sleep.start : '19:00')}"> à <input type="time" class="zE" value="${esc(s.sleep ? s.sleep.end : '07:30')}">
+          <label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" class="zWe" ${!s.sleep || s.sleep.weekend ? 'checked' : ''}> et tout le week-end</label>
+        </div>
+        <p class="muted" style="font-size:13px;margin:4px 0 12px">Pendant la veille, l'écran reste noir (moins d'usure, pas de lumière la nuit) ; une alerte s'affiche quand même. Pour éteindre vraiment la TV, utilisez sa minuterie.</p>
         <div class="row" style="justify-content:space-between;margin-bottom:8px">
           <strong>Créneaux hebdomadaires</strong> <span class="muted" style="font-size:13px;font-weight:400">— pour une date précise, utilisez l'onglet <a href="#" data-gocal>Calendrier</a></span>
           <span class="muted" style="font-size:13px">Le premier créneau qui correspond l'emporte ; sinon la playlist par défaut est diffusée.</span>
@@ -855,6 +1140,7 @@
   /* ================= CONTENUS ================= */
   function viewContents() {
     const list = [...S.contents].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const today = ymd(new Date());
     return `
       <h2>Contenus</h2>
       <p class="sub">Bibliothèque des médias et des annonces. Ajoutez-les ensuite à une playlist.</p>
@@ -870,14 +1156,18 @@
           <button class="btn" data-new="web">+ Page web</button>
           <button class="btn" data-new="youtube">+ Vidéo YouTube</button>
           <button class="btn" data-new="clock">+ Horloge</button>
+          <button class="btn" data-new="weather">+ Météo</button>
+          <button class="btn" data-new="countdown">+ Compte à rebours</button>
+          <button class="btn" data-new="rss">+ Actualités (RSS)</button>
         </div>
       </div>
       <div class="grid">${list.length ? list.map(c => `
-        <div class="card" data-content="${c.id}">
+        <div class="card" data-content="${c.id}" ${periodOf(c, today) === 'expired' ? 'style="opacity:.6"' : ''}>
           <div class="thumb">${thumbInner(c)}<span class="type">${TYPES[c.type] || c.type}</span></div>
           <div class="meta">
             <div class="nm" title="${esc(c.name)}">${esc(c.name)}</div>
             <div class="muted" style="font-size:13px">${c.type === 'slides' ? nSlides(c) + ' diapos × ' + fmtDur(c.duration || 0) : c.type === 'video' && !c.duration ? 'Durée de la vidéo' : fmtDur(c.duration || 0)}${c.size ? ' · ' + (c.size / 1048576).toFixed(1) + ' Mo' : ''}</div>
+            ${periodPill(c, today) ? `<div>${periodPill(c, today)}</div>` : ''}
             <div class="act"><button class="btn sm" data-edit>Modifier</button><button class="btn sm danger" data-del>Supprimer</button></div>
           </div>
         </div>`).join('') : '<div class="empty">Aucun contenu.</div>'}</div>`;
@@ -887,6 +1177,11 @@
     if (c.type === 'slides') return `<img loading="lazy" src="${esc(c.slides[0])}" alt=""><span class="type" style="left:auto;right:8px">${nSlides(c)} diapos</span>`;
     if (c.type === 'video') return `<video src="${esc(c.file)}#t=1" preload="metadata" muted></video>`;
     if (c.type === 'text') return `<div style="position:absolute;inset:0;background:${esc(c.bg)};color:${esc(c.fg)};display:flex;align-items:center"><div class="tt"><div style="width:30px;height:4px;background:${esc(c.accent)};border-radius:3px;margin-bottom:8px"></div>${esc(c.title || c.name)}</div></div>`;
+    if (c.type === 'countdown') { const d = c.target ? Math.round((new Date(c.target + 'T12:00:00') - new Date(ymd(new Date()) + 'T12:00:00')) / 864e5) : null;
+      return `<div style="position:absolute;inset:0;background:${esc(c.bg)};color:${esc(c.fg)};display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8px">
+        <div style="font-size:30px;font-weight:900;color:${esc(c.accent)};line-height:1">${d == null ? '⏳' : d > 1 ? 'J-' + d : d === 1 ? 'Demain' : d === 0 ? 'Jour J' : 'Passé'}</div><div style="font-size:13px;font-weight:700;margin-top:6px">${esc(c.title || '')}</div></div>`; }
+    if (c.type === 'weather') return `<div style="position:absolute;inset:0;background:linear-gradient(160deg,#1e5aa8,#0d2c57);display:flex;flex-direction:column;align-items:center;justify-content:center"><span class="ic">⛅</span><div style="font-size:13px;font-weight:700;margin-top:4px">${esc(S.settings.weather ? S.settings.weather.city : 'Ville à régler')}</div></div>`;
+    if (c.type === 'rss') return `<div style="position:absolute;inset:0;background:#eef2f8;color:#152238;display:flex;align-items:center"><div class="tt"><div style="width:30px;height:4px;background:#e9853a;border-radius:3px;margin-bottom:8px"></div>📰 ${esc(c.title || c.name)}</div></div>`;
     return `<span class="ic">${ICONS[c.type] || '•'}</span>`;
   }
 
@@ -1021,6 +1316,44 @@
           .map(t => `<button class="btn sm" data-theme="${t.join(',')}" style="background:${t[0]};color:${t[1]};border-color:${t[2]}">Aa</button>`).join('')}</div>
       </div>
       <div class="prev" id="cPrev"></div>`;
+    if (c.type === 'countdown') body += `
+      <div class="two" style="margin-top:10px">
+        <label class="f">Événement<input type="text" id="cTitle" value="${esc(c.title || '')}" placeholder="ex. Vacances de Noël"></label>
+        <div class="two"><label class="f">Date<input type="date" id="cTarget" value="${esc(c.target || '')}"></label>
+        <label class="f">Heure (facultatif)<input type="time" id="cTime" value="${esc(c.time || '')}"></label></div>
+      </div>
+      <label class="f" style="margin-top:10px">Message affiché le jour J<input type="text" id="cAfter" value="${esc(c.after || '')}" placeholder="C'est aujourd'hui !"></label>
+      <div class="row" style="margin-top:10px;justify-content:space-between">
+        <div class="colors">
+          <label class="f">Fond<input type="color" id="cBg" value="${esc(c.bg || '#1d3557')}"></label>
+          <label class="f">Texte<input type="color" id="cFg" value="${esc(c.fg || '#ffffff')}"></label>
+          <label class="f">Chiffre<input type="color" id="cAc" value="${esc(c.accent || '#f4a261')}"></label>
+        </div>
+        <div class="row">${[['#1d3557', '#ffffff', '#f4a261'], ['#2a9d68', '#ffffff', '#ffe066'], ['#7b2cbf', '#ffffff', '#ffb3c6'], ['#ffffff', '#152238', '#e63946'], ['#0b1726', '#ffffff', '#4cc9f0']]
+          .map(t => `<button class="btn sm" data-theme="${t.join(',')}" style="background:${t[0]};color:${t[1]};border-color:${t[2]}">Aa</button>`).join('')}</div>
+      </div>
+      <div class="prev" id="cdPrev" style="align-items:center;text-align:center"></div>
+      <p class="muted" style="font-size:13px;margin:8px 0 0">Affiche « Plus que 12 jours », puis « Demain », puis le message du jour J. Le lendemain, il disparaît tout seul des playlists.</p>`;
+    if (c.type === 'weather') body += `
+      ${S.settings.weather ? `<p style="margin:12px 0 0">Ville : <strong>${esc(S.settings.weather.city)}</strong> <span class="muted" style="font-size:13px">(modifiable dans Réglages &amp; aide)</span></p>`
+        : '<p style="margin:12px 0 0;color:var(--bad)"><strong>Aucune ville réglée.</strong> Choisissez-la dans l\'onglet Réglages &amp; aide › Météo.</p>'}
+      <label class="f" style="margin-top:10px;max-width:360px">Présentation<select id="cStyle">
+        <option value="week" ${c.style !== 'today' ? 'selected' : ''}>Aujourd'hui + les 4 jours suivants</option>
+        <option value="today" ${c.style === 'today' ? 'selected' : ''}>Aujourd'hui seulement</option></select></label>
+      <p class="muted" style="font-size:13px;margin:8px 0 0">Prévisions Open-Meteo (Météo-France et autres modèles), mises à jour toutes les 15 minutes.</p>`;
+    if (c.type === 'rss') body += `
+      <label class="f" style="margin-top:10px">Adresse du flux RSS<input type="url" id="cUrl" value="${esc(c.url || '')}" placeholder="https://…/feed"></label>
+      <div class="row" style="margin-top:6px;gap:6px">
+        <span class="muted" style="font-size:13px">Exemples :</span>
+        <button class="btn sm" data-feed="https://www.francetvinfo.fr/titres.rss">franceinfo</button>
+        <button class="btn sm" data-feed="https://www.lemonde.fr/rss/une.xml">Le Monde</button>
+      </div>
+      <div class="two" style="margin-top:10px">
+        <label class="f">Titre affiché (facultatif)<input type="text" id="cTitle" value="${esc(c.title || '')}" placeholder="titre du flux"></label>
+        <label class="f">Nombre de titres<input type="number" id="cCount" min="1" max="10" value="${c.count || 6}"></label>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="btn sm" id="cTest">Tester le flux</button><span class="muted" id="cTestRes" style="font-size:13px"></span></div>
+      <p class="muted" style="font-size:13px;margin:8px 0 0">Site WordPress (comme celui de l'établissement) : ajoutez <code>/feed</code> à son adresse. Les titres sont rafraîchis toutes les 10 minutes. Un flux peut aussi défiler dans le bandeau d'un écran (onglet Écrans).</p>`;
     if (c.type === 'web' || c.type === 'youtube') body += `
       <label class="f" style="margin-top:10px">Adresse ${c.type === 'youtube' ? 'de la vidéo YouTube' : 'de la page'}<input type="url" id="cUrl" value="${esc(c.url || '')}" placeholder="https://…"></label>
       <p class="muted" style="font-size:13px;margin:8px 0 0">${c.type === 'youtube' ? 'La vidéo est lue en boucle et sans le son. L\'écran doit avoir accès à Internet.' : 'Certains sites interdisent l\'affichage dans un cadre et resteront blancs (ex. Google, Pronote). Préférez les pages conçues pour l\'affichage (menu de cantine, météo, Padlet, Genially…).'}</p>`;
@@ -1031,8 +1364,12 @@
         <label class="f">Cadrage<select id="cFit"><option value="contain" ${c.fit !== 'cover' ? 'selected' : ''}>Entier (bandes noires si besoin)</option><option value="cover" ${c.fit === 'cover' ? 'selected' : ''}>Remplir l'écran (rogné)</option></select></label>
         ${c.type === 'video' ? `<label class="f">Son<select id="cMuted"><option value="1" ${c.muted !== false ? 'selected' : ''}>Coupé</option><option value="0" ${c.muted === false ? 'selected' : ''}>Activé (si l'écran l'autorise)</option></select></label>` : '<div></div>'}
       </div>`;
-    body += `<label class="f" style="margin-top:10px;max-width:300px">${c.type === 'slides' ? 'Durée de chaque diapositive (secondes)' : 'Durée d\'affichage par défaut (secondes)'}${c.type === 'video' ? ' — 0 = toute la vidéo' : ''}
-      <input type="number" id="cDur" min="0" value="${c.duration != null ? c.duration : 15}"></label>`;
+    body += `<div class="two" style="margin-top:10px;grid-template-columns:1fr 1fr 1fr">
+      <label class="f">${c.type === 'slides' ? 'Durée par diapositive (s)' : 'Durée d\'affichage (s)'}${c.type === 'video' ? ' — 0 = toute' : ''}
+        <input type="number" id="cDur" min="0" value="${c.duration != null ? c.duration : 15}"></label>
+      <label class="f">Diffuser à partir du<input type="date" id="cFrom" value="${esc(c.from || '')}"></label>
+      <label class="f">Jusqu'au (inclus)<input type="date" id="cTo" value="${esc(c.to || '')}"></label></div>
+      <p class="muted" style="font-size:13px;margin:6px 0 0">Dates facultatives : en dehors de cette période, le contenu reste dans ses playlists mais n'est pas diffusé.</p>`;
     ov.innerHTML = `<div class="modal"><h3>${isNew ? 'Nouveau contenu' : 'Modifier'} · ${TYPES[c.type]}</h3>${body}
       <div class="ft"><button class="btn" data-x>Annuler</button><button class="btn pri" data-ok>${isNew ? 'Créer' : 'Enregistrer'}</button></div></div>`;
     document.body.appendChild(ov);
@@ -1040,21 +1377,47 @@
     ov.addEventListener('click', e => { if (e.target === ov) close(); });
     ov.querySelector('[data-x]').onclick = close;
     const prev = () => {
-      const p = ov.querySelector('#cPrev'); if (!p) return;
+      const p = ov.querySelector('#cPrev'); if (!p || c.type !== 'text') return;
       p.style.background = ov.querySelector('#cBg').value; p.style.color = ov.querySelector('#cFg').value;
       p.innerHTML = `<div class="bar" style="background:${esc(ov.querySelector('#cAc').value)}"></div><div class="h">${esc(ov.querySelector('#cTitle').value)}</div><div class="b">${esc(ov.querySelector('#cBody').value)}</div>`;
     };
-    ov.querySelectorAll('input,textarea').forEach(i => i.addEventListener('input', prev));
+    const cdPrev = () => {
+      const p = ov.querySelector('#cdPrev'); if (!p) return;
+      const tg = ov.querySelector('#cTarget').value;
+      const d = tg ? Math.round((new Date(tg + 'T12:00:00') - new Date(ymd(new Date()) + 'T12:00:00')) / 864e5) : null;
+      p.style.background = ov.querySelector('#cBg').value; p.style.color = ov.querySelector('#cFg').value;
+      const big = d == null ? '?' : d > 1 ? d + ' jours' : d === 1 ? 'Demain' : d === 0 ? (ov.querySelector('#cAfter').value || 'C\'est aujourd\'hui !') : 'Date passée';
+      p.innerHTML = `<div class="b" style="text-transform:uppercase;letter-spacing:.1em">${d > 1 ? 'Plus que' : ''}</div><div class="h" style="color:${esc(ov.querySelector('#cAc').value)};font-size:clamp(22px,5vw,46px)">${esc(big)}</div><div class="h">${esc(ov.querySelector('#cTitle').value)}</div>`;
+    };
+    ov.querySelectorAll('input,textarea').forEach(i => { i.addEventListener('input', prev); i.addEventListener('input', cdPrev); });
+    ov.querySelectorAll('[data-feed]').forEach(b => b.onclick = () => { ov.querySelector('#cUrl').value = b.dataset.feed; ov.querySelector('#cTest').click(); });
+    const ct = ov.querySelector('#cTest');
+    if (ct) ct.onclick = async () => {
+      const res = ov.querySelector('#cTestRes'); res.textContent = 'Lecture du flux…'; res.style.color = '';
+      try {
+        const f = await api('GET', '/api/feedtest?url=' + encodeURIComponent(ov.querySelector('#cUrl').value.trim()));
+        res.innerHTML = `✓ <strong>${esc(f.title || 'Flux')}</strong> — ${f.items.length} titres, dont « ${esc((f.items[0] || {}).title || '')} »`;
+        if (!ov.querySelector('#cTitle').value && f.title) ov.querySelector('#cTitle').placeholder = f.title;
+        if (!ov.querySelector('#cName').value) ov.querySelector('#cName').value = f.title || '';
+      } catch (e) { res.textContent = '✗ ' + e.message; res.style.color = 'var(--bad)'; }
+    };
     ov.querySelectorAll('[data-theme]').forEach(b => b.onclick = () => {
       const [bg, fg, ac] = b.dataset.theme.split(',');
-      ov.querySelector('#cBg').value = bg; ov.querySelector('#cFg').value = fg; ov.querySelector('#cAc').value = ac; prev();
+      ov.querySelector('#cBg').value = bg; ov.querySelector('#cFg').value = fg; ov.querySelector('#cAc').value = ac; prev(); cdPrev();
     });
-    prev();
+    prev(); cdPrev();
     ov.querySelector('[data-ok]').onclick = () => run(async () => {
       const v = id => { const el = ov.querySelector(id); return el ? el.value : undefined; };
       const data = { type: c.type, name: v('#cName') || (v('#cTitle') || TYPES[c.type]), duration: Number(v('#cDur')) };
       if (c.type === 'text') Object.assign(data, { title: v('#cTitle'), body: v('#cBody'), bg: v('#cBg'), fg: v('#cFg'), accent: v('#cAc') });
       if (c.type === 'web' || c.type === 'youtube') data.url = v('#cUrl');
+      data.from = v('#cFrom') || ''; data.to = v('#cTo') || '';
+      if (c.type === 'countdown') {
+        Object.assign(data, { title: v('#cTitle'), target: v('#cTarget'), time: v('#cTime') || '', after: v('#cAfter'), bg: v('#cBg'), fg: v('#cFg'), accent: v('#cAc') });
+        if (!v('#cName')) data.name = 'Compte à rebours · ' + (v('#cTitle') || '');
+      }
+      if (c.type === 'weather') { data.style = v('#cStyle'); if (!v('#cName')) data.name = 'Météo' + (S.settings.weather ? ' · ' + S.settings.weather.city : ''); }
+      if (c.type === 'rss') { Object.assign(data, { url: v('#cUrl'), title: v('#cTitle'), count: Number(v('#cCount')) }); if (!v('#cName')) data.name = v('#cTitle') || 'Actualités'; }
       if (c.type === 'image' || c.type === 'video' || c.type === 'slides') { data.fit = v('#cFit'); if (c.type === 'video') data.muted = v('#cMuted') === '1'; }
       if (isNew) await api('POST', '/api/contents', data); else await api('PUT', '/api/contents/' + c.id, data);
       close(); await refresh();
@@ -1099,7 +1462,7 @@
               const c = contentById(it.contentId);
               return `<div class="itm" data-i="${i}">
                 <div class="n">${i + 1}</div>${thumb(c, 'mini')}
-                <div><strong>${esc(c ? c.name : 'Contenu supprimé')}</strong><div class="muted" style="font-size:12px">${c ? TYPES[c.type] + (c.type === 'slides' ? ' · ' + nSlides(c) + ' diapos' : '') : ''}</div></div>
+                <div><strong>${esc(c ? c.name : 'Contenu supprimé')}</strong><div class="muted" style="font-size:12px">${c ? TYPES[c.type] + (c.type === 'slides' ? ' · ' + nSlides(c) + ' diapos' : '') : ''} ${periodPill(c, ymd(new Date()))}</div></div>
                 <div class="dur"><input type="number" min="0" value="${it.duration}" class="iDur"> s${c && c.type === 'slides' ? ' / diapo' : ''}</div>
                 <div class="ops row" style="gap:4px"><button class="btn sm iUp" ${i === 0 ? 'disabled' : ''}>↑</button><button class="btn sm iDn" ${i === plDraft.items.length - 1 ? 'disabled' : ''}>↓</button><button class="btn sm danger iDel">✕</button></div>
               </div>`; }).join('') : '<div class="empty">Playlist vide : cliquez sur un contenu ci-dessous pour l\'ajouter.</div>'}</div>
@@ -1150,6 +1513,16 @@
         <h3>Établissement</h3>
         <div class="row"><label class="f grow">Nom affiché sur l'horloge<input type="text" id="setName" value="${esc(S.settings.schoolName || '')}"></label>
         <button class="btn pri" id="setSave" style="align-self:flex-end">Enregistrer</button></div>
+      </div>
+      <div class="panel">
+        <h3>Météo</h3>
+        <p style="margin-top:0">Ville utilisée par les contenus « Météo » et par la colonne d'infos des écrans. Prévisions gratuites Open-Meteo, sans compte à créer.</p>
+        ${S.settings.weather ? `<div class="row" style="background:var(--soft);border-radius:8px;padding:8px 12px;margin-bottom:10px">
+          <div class="grow">⛅ <strong>${esc(S.settings.weather.city)}</strong> <span class="muted" style="font-size:13px">(${S.settings.weather.lat}, ${S.settings.weather.lon})</span></div>
+          <button class="btn sm danger" id="wxDel">Retirer</button></div>` : '<p class="muted">Aucune ville réglée.</p>'}
+        <div class="row"><label class="f grow">Rechercher une ville<input type="text" id="wxQ" placeholder="ex. Halluin"></label>
+          <button class="btn pri" id="wxGo" style="align-self:flex-end">Rechercher</button></div>
+        <div class="wxres" id="wxRes"></div>
       </div>
       <div class="panel">
         <h3>Adresses</h3>
@@ -1228,6 +1601,19 @@
   /* ================= Liaisons d'événements ================= */
   function bind() {
     const m = $('#main');
+    m.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', e => { e.preventDefault(); tab = el.dataset.go; store.set('sc_tab', tab); render(); window.scrollTo(0, 0); }));
+    if (tab === 'dash') loadDashPop();
+    if (tab === 'reports') {
+      m.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => { rep.preset = b.dataset.rp; [rep.from, rep.to] = repRange(rep.preset); rep.data = null; render(); });
+      $('#rGo').onclick = () => {
+        rep.from = $('#rFrom').value; rep.to = $('#rTo').value; rep.screen = $('#rScr').value; rep.preset = '';
+        if (!rep.from || !rep.to || rep.to < rep.from) return toast('Période invalide', true);
+        rep.data = null; render();
+      };
+      $('#rScr').onchange = () => { rep.screen = $('#rScr').value; if (rep.data) $('#rOut').innerHTML = reportHtml(); };
+      $('#rCsv').onclick = exportCsv;
+      if (!rep.data && !rep.loading) loadReport();
+    }
     if (tab === 'live') startLive();
     if (tab === 'screens') {
       renderPending();
@@ -1250,14 +1636,16 @@
           if (!(await ask('Retirer cet écran ?', 'Il affichera de nouveau un code d\'appairage.', 'Retirer'))) return;
           run(async () => { await api('DELETE', '/api/screens/' + id); await refresh(); }, 'Écran retiré');
         };
+        card.querySelector('.sLay').onchange = e => { const on = e.target.value !== 'full';
+          card.querySelector('.sPTxtW').style.display = on ? 'flex' : 'none'; card.querySelector('.sLayHelp').style.display = on ? 'block' : 'none'; };
         const bindRule = row => row.querySelector('.rDel').onclick = () => row.remove();
-        card.querySelectorAll('.rule').forEach(bindRule);
+        card.querySelectorAll('.rlist .rule').forEach(bindRule);
         card.querySelector('.rAdd').onclick = () => {
           const tmp = document.createElement('div'); tmp.innerHTML = ruleRow();
           const row = tmp.firstElementChild; card.querySelector('.rlist').appendChild(row); bindRule(row);
         };
         card.querySelector('[data-save-screen]').onclick = () => run(async () => {
-          const schedules = [...card.querySelectorAll('.rule')].map(r => ({
+          const schedules = [...card.querySelectorAll('.rlist .rule')].map(r => ({
             id: r.dataset.rule, playlistId: r.querySelector('.rPl').value,
             days: [...r.querySelectorAll('.days input:checked')].map(i => Number(i.value)),
             start: r.querySelector('.rS').value, end: r.querySelector('.rE').value
@@ -1266,7 +1654,10 @@
             name: card.querySelector('.sName').value, location: card.querySelector('.sLoc').value,
             playlistId: card.querySelector('.sPl').value || null, orientation: Number(card.querySelector('.sOr').value),
             margin: Number(card.querySelector('.sMar').value), fill: card.querySelector('.sFill').value,
-            ticker: card.querySelector('.sTick').value, showClock: card.querySelector('.sClk').checked, schedules
+            ticker: card.querySelector('.sTick').value, showClock: card.querySelector('.sClk').checked, schedules,
+            layout: card.querySelector('.sLay').value, panelText: card.querySelector('.sPTxt').value,
+            panelFeed: card.querySelector('.sPFeed').value, tickerFeed: card.querySelector('.sTFeed').value,
+            sleep: { on: card.querySelector('.zOn').checked, start: card.querySelector('.zS').value, end: card.querySelector('.zE').value, weekend: card.querySelector('.zWe').checked }
           });
           await refresh();
         }, 'Écran mis à jour');
@@ -1283,7 +1674,7 @@
       m.querySelectorAll('[data-new]').forEach(b => b.onclick = () => {
         const t = b.dataset.new;
         if (t === 'clock') return run(async () => { await api('POST', '/api/contents', { type: 'clock', name: 'Horloge et date', duration: 15 }); await refresh(); }, 'Horloge ajoutée');
-        openContent({ type: t, duration: t === 'youtube' ? 60 : t === 'web' ? 30 : 12 });
+        openContent({ type: t, duration: t === 'youtube' ? 60 : t === 'web' ? 30 : t === 'rss' ? 20 : t === 'weather' ? 15 : 12 });
       });
       m.querySelectorAll('[data-content]').forEach(card => {
         const c = contentById(card.dataset.content);
@@ -1406,6 +1797,19 @@
         if (!(await ask('Créer une nouvelle clé de régie ?', 'L\u2019ancienne clé ne fonctionnera plus : il faudra coller la nouvelle dans la Régie JT.', 'Nouvelle clé'))) return;
         try { const r = await api('POST', '/api/regie-key'); $('#rkKey').value = r.key; toast('Nouvelle clé créée'); } catch (e) { toast(e.message, true); }
       };
+      const wxSearch = async () => {
+        const q = $('#wxQ').value.trim(); if (q.length < 2) return;
+        $('#wxRes').innerHTML = '<span class="muted">Recherche…</span>';
+        try {
+          const r = await api('GET', '/api/geocode?q=' + encodeURIComponent(q));
+          $('#wxRes').innerHTML = r.results.length ? r.results.map((x, i) => `<button class="btn" data-wx="${i}"><strong>${esc(x.name)}</strong> <span class="muted">${esc(x.detail)}</span></button>`).join('') : '<span class="muted">Aucune ville trouvée</span>';
+          $('#wxRes').querySelectorAll('[data-wx]').forEach(b => b.onclick = () => { const x = r.results[b.dataset.wx];
+            run(async () => { await api('PUT', '/api/settings', { weather: { city: x.name, lat: x.lat, lon: x.lon } }); await refresh(); }, 'Météo réglée sur ' + x.name); });
+        } catch (e) { $('#wxRes').innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`; }
+      };
+      $('#wxGo').onclick = wxSearch;
+      $('#wxQ').onkeydown = e => { if (e.key === 'Enter') wxSearch(); };
+      if ($('#wxDel')) $('#wxDel').onclick = () => run(async () => { await api('PUT', '/api/settings', { weather: null }); await refresh(); }, 'Météo retirée');
       $('#setSave').onclick = () => run(async () => { await api('PUT', '/api/settings', { schoolName: $('#setName').value }); await refresh(); }, 'Réglages enregistrés');
       const pws = $('#pwSave');
       if (pws) pws.onclick = () => {

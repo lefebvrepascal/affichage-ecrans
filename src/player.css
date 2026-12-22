@@ -68,3 +68,83 @@
   #direct{position:absolute;top:0;right:0;bottom:0;left:0;z-index:18;display:none;background:#000}
   #direct iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0;background:#000}
   #root.direct #clock,#root.direct #ticker{visibility:hidden}
+
+  /* ---------- Mise en page avec colonne d'infos (paysage : à droite ou à gauche ; portrait : en bas) ---------- */
+  #panel{position:absolute;top:0;bottom:0;right:0;width:27%;z-index:4;display:none;flex-direction:column;box-sizing:border-box;padding:4em 3.4em;
+         background:linear-gradient(170deg,#13294a,#0b1a30);color:#fff;overflow:hidden;border-left:.5em solid #f4a261}
+  #root.lay-right .layer{right:27%}
+  #root.lay-left .layer{left:27%}
+  #root.lay-left #panel{right:auto;left:0;border-left:0;border-right:.5em solid #f4a261}
+  #root.has-ticker #panel{bottom:7.5em}
+  #root.portrait #panel{top:auto;left:0;right:0;width:auto;height:36%;border:0;border-top:.5em solid #f4a261;flex-direction:row;flex-wrap:wrap;align-content:flex-start;padding:3em 4em}
+  #root.portrait.has-ticker #panel{bottom:7.5em}
+  #root.portrait.lay-right .layer,#root.portrait.lay-left .layer{left:0;right:0;bottom:36%}
+  #root.portrait.has-ticker.lay-right .layer,#root.portrait.has-ticker.lay-left .layer{bottom:calc(36% + 7.5em)}
+  #root.portrait #panel > div{width:50%;box-sizing:border-box;padding-right:2em}
+  #root.portrait #panel .pwx{margin-top:0}
+  #root.portrait #panel .pw2{display:none}
+  #root.portrait #panel .ptxt,#root.portrait #panel .pfeed{width:100%;margin-top:2.5em}
+  #root.portrait #panel .pfeed li:nth-child(n+3){display:none}
+  #panel > div{-webkit-flex:none;flex:none}
+  #panel .pclk .t{font-size:10em;font-weight:300;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+  #panel .pclk .d{font-size:3em;opacity:.85;margin-top:.5em}
+  #panel .pwx{margin-top:3em}
+  #panel .pw1{display:flex;align-items:center}
+  #panel .pw1 svg{width:11em;height:11em;margin-right:1.6em;flex:none}
+  #panel .pw1 b{display:block;font-size:8em;font-weight:700;line-height:1}
+  #panel .pw1 span{display:block;font-size:2.8em;opacity:.85;margin-top:.25em}
+  #panel .pw2{display:flex;margin-top:2em;font-size:2.8em}
+  #panel.with-feed .pw2{display:none}
+  #panel .pw2 div{flex:1;text-align:center;opacity:.9}
+  #panel .pw2 svg{display:block;width:3.4em;height:3.4em;margin:.2em auto}
+  #panel .ptxt{margin-top:3em;font-size:2.9em;line-height:1.35;white-space:pre-line;font-weight:600;border-left:.25em solid #f4a261;padding-left:.7em}
+  #panel .pfeed{margin-top:3em;-webkit-flex:1 1 auto;flex:1 1 auto;min-height:0;overflow:hidden}
+  #panel .pfeed h3{font-size:2.8em;text-transform:uppercase;letter-spacing:.08em;opacity:.7;margin:0 0 .6em}
+  #panel .pfeed ul{margin:0;padding:0;list-style:none}
+  #panel .pfeed li{font-size:2.6em;line-height:1.3;margin-bottom:.8em;padding-left:.9em;position:relative}
+  #panel .pfeed li:before{content:"";position:absolute;left:0;top:.5em;width:.4em;height:.4em;border-radius:50%;background:#f4a261}
+  #panel .pname{margin-top:auto;font-size:2.6em;opacity:.55;letter-spacing:.06em;text-transform:uppercase}
+  #root.portrait #panel .pname{display:none}
+
+  /* ---------- Météo plein écran ---------- */
+  .wx{position:absolute;top:0;right:0;bottom:0;left:0;display:flex;flex-direction:column;justify-content:center;align-items:center;
+      background:linear-gradient(160deg,#1e5aa8,#0d2c57);color:#fff;padding:5em;box-sizing:border-box}
+  .wx .wnow{display:flex;align-items:center}
+  .wx .wbig{width:40em;height:40em;margin-right:4em}
+  .wx .wt{font-size:24em;font-weight:200;line-height:1}
+  .wx .wl{font-size:6em;font-weight:600;margin-top:.15em}
+  .wx .wc{font-size:4em;opacity:.8;margin-top:.4em}
+  .wx .wdays{display:flex;margin-top:6em;width:100%;max-width:150em}
+  .wx .wd{flex:1;text-align:center;background:rgba(255,255,255,.1);border-radius:2em;margin:0 1.5em;padding:2.5em 1em}
+  .wx .wd b{display:block;font-size:4.2em;text-transform:capitalize}
+  .wx .wd svg{width:16em;height:16em;display:block;margin:1em auto}
+  .wx .wd span{font-size:5.5em;font-weight:700;margin-right:.5em}
+  .wx .wd i{font-size:4.5em;opacity:.7;font-style:normal}
+  .wx .wmsg{font-size:5em;opacity:.8;text-align:center}
+  #root.portrait .wx .wnow{flex-direction:column;text-align:center}
+  #root.portrait .wx .wbig{margin:0 0 1em;width:26em;height:26em}
+  #root.portrait .wx .wt{font-size:17em}
+  #root.portrait .wx .wdays{margin-top:3em}
+  #root.portrait .wx .wd svg{width:11em;height:11em}
+  #root.portrait .wx .wd{margin:0 .6em}
+
+  /* ---------- Compte à rebours ---------- */
+  .cd{position:absolute;top:0;right:0;bottom:0;left:0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:6em;box-sizing:border-box}
+  .cd .pre{font-size:6em;opacity:.85;text-transform:uppercase;letter-spacing:.12em}
+  .cd .num{line-height:1;font-weight:900;margin:.1em 0 .25em}
+  .cd .big{font-size:30em;letter-spacing:-.03em}
+  .cd .unit{font-size:10em;font-weight:700;margin-left:.2em}
+  .cd h1{font-size:9em;margin:0 0 .3em;font-weight:800;line-height:1.1}
+  .cd .when{font-size:4.6em;opacity:.8}
+
+  /* ---------- Actualités (flux RSS) ---------- */
+  .feed{position:absolute;top:0;right:0;bottom:0;left:0;padding:7em 9em;box-sizing:border-box;background:linear-gradient(160deg,#f7f9fc,#e5ecf5);color:#152238}
+  .feed h1{font-size:7em;margin:0 0 .7em;font-weight:800;border-left:.18em solid #e9853a;padding-left:.5em}
+  .feed ul{margin:0;padding:0;list-style:none}
+  .feed li{font-size:5em;line-height:1.3;padding:.55em 0 .55em 1.2em;border-bottom:.04em solid #cdd7e4;position:relative}
+  .feed li:before{content:"";position:absolute;left:0;top:1.05em;width:.45em;height:.45em;border-radius:50%;background:#e9853a}
+  .feed li.fmsg{opacity:.6;border:0}
+  .feed li.fmsg:before{display:none}
+
+  /* ---------- Veille programmée ---------- */
+  #sleep{position:absolute;top:0;right:0;bottom:0;left:0;z-index:17;display:none;background:#000;cursor:none}
