@@ -89,7 +89,45 @@
     setTicker(tickerText, true);
   }
   let panelLayout = 'full';
-  window.addEventListener('resize', safe(layout, 'mise en page'));
+  window.addEventListener('resize', safe(() => { layout(); fitAll(); }, 'mise en page'));
+
+  /* ---------- Contenus adaptatifs : chaque contenu s'ajuste à la zone qui l'affiche ----------
+     (plein écran, zone à côté de la colonne d'infos, portrait, petit écran, texte long…)
+     Les tailles sont en « em » : on réduit la taille de base jusqu'à ce que tout tienne. */
+  const FIT = /\b(txt|clk|wx|cd|feed)\b/;
+  function overflows(el) {
+    if (el.scrollWidth > el.clientWidth + 2) return true;
+    const cs = window.getComputedStyle(el);
+    const avail = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    const row = cs.display.indexOf('flex') >= 0 && cs.flexDirection === 'row';
+    let h = 0;
+    for (let i = 0; i < el.children.length; i++) {
+      const k = el.children[i], ks = window.getComputedStyle(k);
+      if (ks.position === 'absolute' || ks.display === 'none') continue;
+      if (k.scrollWidth > k.clientWidth + 2) return true;
+      const kh = k.offsetHeight + parseFloat(ks.marginTop) + parseFloat(ks.marginBottom);
+      h = row ? Math.max(h, kh) : h + kh;
+    }
+    return h > avail + 2;
+  }
+  function fit(el) {
+    if (!el || el.nodeType !== 1 || !el.parentNode || !el.clientHeight) return;
+    // zone mesurée en « em » : un écran 16:9 plein fait 177,8 × 100. Sur une zone plus haute (portrait)
+    // ou plus large, le contenu peut grandir (jusqu'à ×1,6) ; sinon il ne fait que rétrécir.
+    const em = parseFloat(window.getComputedStyle(el.parentNode).fontSize) || 1;
+    const zw = el.clientWidth / em, zh = el.clientHeight / em;
+    const kmax = Math.min(1.6, Math.max(1, zw / 177.8, zh / 100));
+    const set = k => { el.style.fontSize = k.toFixed(3) + 'em'; };
+    set(kmax);
+    if (!overflows(el)) return;
+    let lo = 0.25, hi = kmax;
+    for (let i = 0; i < 9; i++) { const mid = (lo + hi) / 2; set(mid); if (overflows(el)) hi = mid; else lo = mid; }
+    set(lo);
+  }
+  function fitAll() {
+    ['A', 'B'].forEach(id => { const c = $(id) && $(id).firstChild; if (c && c.nodeType === 1 && FIT.test(c.className)) fit(c); });
+    if ($('alert') && $('alert').style.display === 'flex') fit($('alert'));
+  }
 
   /* ---------- Outils ---------- */
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -128,7 +166,8 @@
     });
     document.querySelectorAll('[data-cd]').forEach(el => {
       const c = cdById[el.getAttribute('data-cd')]; if (!c) return;
-      const x = cdText(c); el.querySelector('.big').textContent = x.big; el.querySelector('.unit').textContent = x.unit;
+      const x = cdText(c), b = el.querySelector('.big');
+      if (b.textContent !== x.big) { b.textContent = x.big; el.querySelector('.unit').textContent = x.unit; fit(el); }
     });
   }, 1000);
 
@@ -172,7 +211,13 @@
     if (e && e.loading) { if (cb) e.cbs.push(cb); return; }
     const entry = { loading: true, cbs: cb ? [cb] : [], at: e ? e.at : 0, data: e ? e.data : null };
     cache[key] = entry;
-    fetch(url).then(r => r.json().then(d => { if (!r.ok) throw new Error(d.error || ('erreur ' + r.status)); return d; }))
+    // adresse qui change toutes les 10 min (le CDN la garde en cache, le navigateur ne réutilise jamais une vieille réponse)
+    // et délai maximal de 20 s : une requête bloquée ne fige plus le widget
+    const u = url + (url.indexOf('?') < 0 ? '?' : '&') + 'v=' + Math.floor(Date.now() / 600000);
+    new Promise((ok, ko) => {
+      const t = setTimeout(() => ko(new Error('pas de réponse du serveur')), 20000);
+      fetch(u, { cache: 'no-store' }).then(r => { clearTimeout(t); ok(r); }, e => { clearTimeout(t); ko(e); });
+    }).then(r => r.json().then(d => { if (!r.ok) throw new Error(d.error || ('erreur ' + r.status)); return d; }))
       .then(d => { entry.data = d; entry.at = Date.now(); entry.err = null; })
       .catch(err => { entry.err = err.message || String(err); entry.at = Date.now() - maxAge + 60000; })   // nouvel essai dans 1 min
       .then(() => { entry.loading = false; const cbs = entry.cbs; entry.cbs = []; cbs.forEach(f => { try { f(entry.data, entry.err); } catch (e) {} }); });
@@ -182,7 +227,7 @@
 
   function fillWeather(el, c) {
     getWeather((d, e) => {
-      if (!el.parentNode) return;
+      // (l'élément peut ne pas être encore à l'écran : données déjà en cache, réponse immédiate)
       if (!d) { el.innerHTML = '<div class="wmsg">' + esc(e || 'Météo indisponible') + '</div>'; return; }
       const cur = wxInfo(d.current.code, d.current.day);
       let h = '<div class="wnow">' + svgIcon(cur.i, 'wbig') + '<div><div class="wt">' + d.current.t + '°</div><div class="wl">' + esc(cur.l) + '</div>' +
@@ -190,14 +235,16 @@
       if (c.style !== 'today') h += '<div class="wdays">' + d.days.slice(1, 5).map(x => { const k = wxInfo(x.code, true);
         return '<div class="wd"><b>' + JCOURT[dowOf(x.date)] + '</b>' + svgIcon(k.i) + '<span>' + x.max + '°</span><i>' + x.min + '°</i></div>'; }).join('') + '</div>';
       el.innerHTML = h;
+      fit(el);
     });
   }
   function fillFeed(el, c) {
     getFeed(c.id, (d, e) => {
-      if (!el.parentNode) return;
+      // (l'élément peut ne pas être encore à l'écran : données déjà en cache, réponse immédiate)
       if (!d || !d.items.length) { el.querySelector('ul').innerHTML = '<li class="fmsg">' + esc(e || 'Aucune actualité pour le moment') + '</li>'; return; }
       if (!c.title && d.title) el.querySelector('h1').textContent = d.title;
       el.querySelector('ul').innerHTML = d.items.slice(0, c.count || 6).map(x => '<li>' + esc(x.title) + '</li>').join('');
+      fit(el);
     });
   }
 
@@ -515,6 +562,7 @@
     releaseLayer(layerIn);
     const el = render(item.content);
     layerIn.appendChild(el);
+    if (FIT.test(el.className || '')) fit(el);
     layerIn.classList.add('on'); layerOut.classList.remove('on');
     front = back;
     itemStartedAt = Date.now(); currentItem = item;
@@ -583,7 +631,9 @@
     const prev = idx;
     idx = (idx + 1) % items.length;
     // un seul élément fixe : inutile de le recharger
-    if (items.length === 1 && prev === idx && items[0].content.type !== 'video' && $(front).firstChild) {
+    // contenu seul dans sa playlist : on le garde tel quel, sauf la météo et les actualités, redessinées
+    // à chaque tour pour suivre les mises à jour (et réessayer si le service ne répondait pas)
+    if (items.length === 1 && prev === idx && ['video', 'weather', 'rss'].indexOf(items[0].content.type) < 0 && $(front).firstChild) {
       popSet(items[0].content.id, true);
       timer = setTimeout(next, Math.max(3, Number(items[0].duration) || 10) * 1000);
       return;
@@ -668,7 +718,7 @@
     $('pair').style.display = 'none';
     const lay = cfg.screen.layout === 'right' || cfg.screen.layout === 'left' ? cfg.screen.layout : 'full';
     if ((cfg.screen.orientation || 0) !== orientation || (cfg.screen.margin || 0) !== margin || lay !== panelLayout) {
-      orientation = cfg.screen.orientation || 0; margin = cfg.screen.margin || 0; panelLayout = lay; layout();
+      orientation = cfg.screen.orientation || 0; margin = cfg.screen.margin || 0; panelLayout = lay; layout(); fitAll();
     }
     $('panel').style.display = lay === 'full' ? 'none' : 'flex';
     // avec la colonne d'infos, l'heure est dans la colonne
@@ -689,6 +739,7 @@
     el.querySelector('h1').textContent = a.title || '';
     el.querySelector('p').textContent = a.message || '';
     el.style.display = 'flex';
+    fit(el);
   }
   applyConfig = safe(applyConfig, 'configuration');
 
